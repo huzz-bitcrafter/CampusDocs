@@ -1,0 +1,62 @@
+--- a/Architecture.md
++++ b/Architecture.md
+@@ -328,7 +328,7 @@
+ | Table | Key Columns | Constraints & Notes |
+ | :--- | :--- | :--- |
+ | **`users`** | `id` (UUID PK), `email` (unique, indexed), `full_name`, `password_hash`, `created_at`, `updated_at` | Stores authenticated student/evaluator accounts. |
+-| **`workspaces`** | `id` (UUID PK), `user_id` (FK -> `users.id` ON DELETE CASCADE), `name`, `subject_code`, `description`, `created_at`, `updated_at` | Subject-level isolation boundary (`user_id` indexed). |
++| **`workspaces`** | `id` (UUID PK), `user_id` (FK -> `users.id` ON DELETE CASCADE), `name`, `subject_code`, `description`, `cover_image_url` (nullable text), `use_custom_summary` (bool, default `false`), `custom_summary` (nullable text), `created_at`, `updated_at` | Subject-level isolation boundary (`user_id` indexed). Cover + pinned-summary personalisation (`Design.md §5.7`, `CustomizeWorkspaceModal`). |
+ | **`documents`** | `id` (UUID PK), `workspace_id` (FK -> `workspaces.id` ON DELETE CASCADE), `original_filename`, `stored_path`, `sha256_hash`, `file_size_bytes`, `page_count`, `status` (`pending`\|`extracting`\|`indexing`\|`ready`\|`low_quality_warning`\|`failed`), `error_code`, `error_message`, `is_selected` (bool, default `true`), `created_at`, `indexed_at` | Tracks lifecycle, `[REA-1]` source toggle, and private disk path. |
+ | **`document_pages`** | `id` (UUID PK), `document_id` (FK -> `documents.id` ON DELETE CASCADE), `page_number` (int >= 1), `raw_char_count`, `cleaned_text` (text), `quality_flag` (`ok`\|`sparse`) | Preserves 1-based page text for excerpt preview & audit; unique `(document_id, page_number)`. |
+ | **`conversations`** | `id` (UUID PK), `workspace_id` (FK -> `workspaces.id` ON DELETE CASCADE), `user_id` (FK -> `users.id`), `title`, `created_at`, `updated_at` | Multiple threads per workspace (`CampusDocUIdemo3`). |
+@@ -353,10 +353,12 @@
+ ```text
+ data/
+ ├── uploads/{workspace_id}/{document_id}.pdf
+-└── media/{workspace_id}/{artifact_id}/
+-    ├── slides/slide_01.png ... slide_06.png
+-    ├── audio/slide_01.mp3 ... slide_06.mp3
+-    └── explainer.mp4
++└── media/{workspace_id}/
++    ├── cover_{uuid}.png|.jpg|.webp          # private workspace covers (POST /cover)
++    └── {artifact_id}/
++        ├── slides/slide_01.png ... slide_06.png
++        ├── audio/slide_01.wav ... slide_06.wav   # per-slide server-TTS narration (POC-8)
++        └── explainer.mp4
+ ```
+ 
+ ---
+@@ -371,10 +373,12 @@
+ | `POST /api/v1/auth/login` | Authenticate user | `{email, password}` | `200`: `{user, access_token}` |
+ | `POST /api/v1/auth/logout` | End session / revoke token | `{}` | `204 No Content` |
+ | `GET /api/v1/auth/me` | Current user profile | — | `200`: `{id, email, full_name}` |
+-| `GET /api/v1/workspaces` | List user's workspaces | — | `200`: `[{id, name, subject_code, doc_count, updated_at}]` |
++| `GET /api/v1/workspaces` | List user's workspaces | — | `200`: `[{id, name, subject_code, description, cover_image_url, doc_count, updated_at}]` |
+ | `POST /api/v1/workspaces` | Create subject workspace | `{name, subject_code?, description?}` | `201`: `{id, name, subject_code, ...}` |
+-| `PATCH /api/v1/workspaces/{wid}` | Rename / update workspace | `{name?, subject_code?, description?}` | `200`: updated workspace |
++| `PATCH /api/v1/workspaces/{wid}` | Rename / update workspace / pinned-summary toggle | `{name?, subject_code?, description?, use_custom_summary?, custom_summary?}` | `200`: updated workspace |
+ | `DELETE /api/v1/workspaces/{wid}` | Delete workspace + files + vectors | — | `204 No Content` |
++| `POST /api/v1/workspaces/{wid}/cover` | Upload/replace private workspace cover image (`Design.md §5.7`) | `multipart/form-data` (`file`: PNG/JPG/WebP, `<= 5 MB`, magic-byte validated) | `200`: `{cover_image_url, uploaded_at}` |
++| `GET /api/v1/workspaces/{wid}/media` | Workspace media manifest & authenticated asset streaming | Query: none (JSON manifest) · `?asset=cover` (cover image stream) · `?artifact_id={aid}` (artifact stream) | `200` manifest: `{cover: {cover_image_url, uploaded_at} or null, artifacts: [{artifact_id, artifact_type, topic, status, duration_seconds, created_at}]}` · binary: `image/*` / `video/mp4` |
+ | `GET /api/v1/workspaces/{wid}/documents` | List PDFs & ingestion status | Query: `?q=&status=` | `200`: `[{id, original_filename, size, page_count, status, is_selected, error_code, error_message}]` |
+ | `POST /api/v1/workspaces/{wid}/documents` | Upload 1+ PDFs & trigger indexing | `multipart/form-data` (`files[]`) | `202`: `{uploaded: [...], rejected: [{filename, error_code, error_message}]}` |
+ | `PATCH /api/v1/workspaces/{wid}/documents/{did}` | Toggle active source inclusion `[REA-1]` | `{is_selected: bool}` | `200`: updated document |
+@@ -384,11 +388,16 @@
+ | `GET /api/v1/workspaces/{wid}/conversations` | List workspace conversations | Query: `?q=` | `200`: `[{id, title, updated_at}]` |
+ | `POST /api/v1/workspaces/{wid}/conversations` | Create conversation | `{title?}` | `201`: `{id, title, created_at}` |
+ | `GET /api/v1/workspaces/{wid}/conversations/{cid}/messages` | Get conversation messages | — | `200`: `[{id, role, content, citations, insufficient_evidence, created_at}]` |
+-| `POST /api/v1/workspaces/{wid}/conversations/{cid}/query` | Execute workspace-scoped RAG query | `{question, input_mode: "text"\|"voice", selected_context?: {document_id, page_number, excerpt}}` | `200`: `{message_id, answer, citations: [{index, document_id, file_name, page_number, chunk_id, excerpt, score}], insufficient_evidence, cached}` |
++| `POST /api/v1/workspaces/{wid}/conversations/{cid}/query` | Execute workspace-scoped RAG query | `{question, input_mode: "text"\|"voice", selected_context?: {document_id, page_number, excerpt}}` | `200`: `{user_message: {id, role, content, created_at}, assistant_message: {id, role, content, citations: [{index, document_id, file_name, page_number, chunk_id, excerpt, score}], insufficient_evidence, model_name, created_at}, cached}` |
+ | `DELETE /api/v1/workspaces/{wid}/conversations/{cid}` | Delete conversation | — | `204 No Content` |
+ | `POST /api/v1/workspaces/{wid}/messages/{mid}/audio-overview` | Generate/fetch per-answer Audio Overview script | `{}` | `200`: `{artifact_id, script_text, duration_estimate_sec, source_count, cached}` |
+-| `POST /api/v1/workspaces/{wid}/explainer-videos` | Trigger FFmpeg explainer video job | `{topic, conversation_id?}` | `202`: `{artifact_id, status: "pending"}` |
++| `POST /api/v1/workspaces/{wid}/explainer-videos` | Trigger FFmpeg explainer video job (grounded to a message's validated citations) | `{topic, message_id?}` | `202`: `{artifact_id, status: "pending"}` |
+ | `GET /api/v1/workspaces/{wid}/media/{aid}` | Poll media job status & metadata | — | `200`: `{artifact_id, artifact_type, status, duration_seconds, citations, storyboard}` |
+ | `GET /api/v1/workspaces/{wid}/media/{aid}/download` | Stream/download MP4 artifact | — | `200`: `video/mp4` (`Range` supported) |
+ | `GET /api/v1/health` | Service readiness (PG, Chroma, FFmpeg) | — | `200`: `{status, db, chroma, ffmpeg, gemini_configured}` |
+ | `GET /api/v1/usage/quota` | Free-tier Gemini usage snapshot | — | `200`: `{model, rpm_used, rpm_limit, rpd_used, last_429_at}` |
++
++> **Frontend Contract Sync (Phase 3 — `frontend/src/api/client.ts` is the frozen baseline):**
++> (a) The query response is the envelope `{user_message, assistant_message, cached}` exactly as above; backend Pydantic schemas wrap both persisted messages. Verify the inner `assistant_message` keys against `frontend/src/types/api.ts` during implementation — the envelope shape is contractual, the inner keys must mirror the TS `Message` interface.
++> (b) `POST /explainer-videos` takes `message_id` (not `conversation_id`) so the video job inherits that message's validated citations.
++> (c) `cover_image_url` values are relative authenticated paths served by `GET /workspaces/{wid}/media?asset=cover` — never public static URLs.

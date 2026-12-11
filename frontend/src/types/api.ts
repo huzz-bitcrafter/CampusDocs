@@ -1,0 +1,272 @@
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  department?: string;
+  semester?: string;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  access_token: string;
+}
+
+export type WorkspaceIconKey =
+  | 'scroll'
+  | 'satellite'
+  | 'rocket'
+  | 'matrix'
+  | 'clapper'
+  | 'circuit'
+  | 'waveform'
+  | 'sigma';
+
+export type FeaturedCoverVariant = 'networks' | 'dbms' | 'dsp' | 'os';
+
+export interface Workspace {
+  id: string;
+  user_id: string;
+  name: string;
+  subject_code: string;
+  description: string;
+  doc_count: number;
+  max_docs: number;
+  updated_at: string;
+  created_at: string;
+  icon?: WorkspaceIconKey;
+  is_featured?: boolean;
+  is_archived?: boolean;
+  publisher?: string;
+  cover_variant?: FeaturedCoverVariant;
+  linked_workspace_id?: string;
+  cover_image_url?: string | null;
+  use_custom_summary?: boolean;
+  custom_summary?: string | null;
+}
+
+export type DocumentStatus =
+  | 'pending'
+  | 'extracting'
+  | 'indexing'
+  | 'ready'
+  | 'low_quality_warning'
+  | 'failed';
+
+export type DocumentErrorCode =
+  | 'PDF_ENCRYPTED'
+  | 'PDF_SCANNED_NO_TEXT'
+  | 'PDF_EMPTY'
+  | 'UNSUPPORTED_FILE_TYPE'
+  | 'FILE_TOO_LARGE'
+  | 'WORKSPACE_LIMIT_REACHED';
+
+export interface DocumentItem {
+  id: string;
+  workspace_id: string;
+  original_filename: string;
+  file_size_bytes: number;
+  page_count: number;
+  status: DocumentStatus;
+  indexing_progress?: number;
+  is_selected: boolean;
+  error_code: DocumentErrorCode | null;
+  error_message: string | null;
+  chunk_count: number;
+  created_at: string;
+  indexed_at: string | null;
+}
+
+export interface AcademicPageParagraph {
+  id: string;
+  heading?: string;
+  text: string;
+  isCallout?: boolean;
+  diagramLines?: string[];
+  tableHeaders?: string[];
+  tableRows?: string[][];
+}
+
+export interface DocumentPageContent {
+  document_id: string;
+  file_name: string;
+  page_number: number;
+  total_pages: number;
+  section_title: string;
+  course_header: string;
+  quality_flag: 'ok' | 'sparse';
+  cleaned_text: string;
+  paragraphs: AcademicPageParagraph[];
+}
+
+export interface Conversation {
+  id: string;
+  workspace_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Citation {
+  index: number;
+  document_id: string;
+  file_name: string;
+  page_number: number;
+  chunk_id: string;
+  paragraph_id?: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface Message {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant';
+  input_mode: 'text' | 'voice';
+  content: string;
+  citations: Citation[];
+  insufficient_evidence: boolean;
+  cached?: boolean;
+  helpful?: 'up' | 'down' | null;
+  audio_overview?: AudioOverviewPayload | null;
+  created_at: string;
+}
+
+export interface QuerySelectedContext {
+  document_id: string;
+  file_name: string;
+  page_number: number;
+  excerpt: string;
+  action?: 'Explain' | 'Summarise' | 'Key Points';
+}
+
+export interface QueryRequest {
+  question: string;
+  input_mode: 'text' | 'voice';
+  selected_context?: QuerySelectedContext;
+}
+
+export interface QueryResponse {
+  user_message: Message;
+  assistant_message: Message;
+  cached: boolean;
+}
+
+export interface AudioOverviewPayload {
+  artifact_id: string;
+  message_id: string;
+  script_text: string;
+  duration_estimate_sec: number;
+  source_count: number;
+  cached: boolean;
+  created_at: string;
+}
+
+export type MediaArtifactStatus = 'pending' | 'generating' | 'ready' | 'failed';
+export type VideoPipelineStep = 'storyboard' | 'slides' | 'narration' | 'ffmpeg_mp4' | 'done';
+
+export interface StoryboardSlide {
+  slide_number: number;
+  title: string;
+  subtitle?: string;
+  bullets: string[];
+  caption: string;
+  narration_script: string;
+  duration_sec: number;
+  is_attribution_slide?: boolean;
+  cited_sources: { file_name: string; page_number: number }[];
+}
+
+export interface MediaArtifact {
+  id: string;
+  workspace_id: string;
+  message_id: string | null;
+  artifact_type: 'audio_overview' | 'explainer_video';
+  topic: string;
+  status: MediaArtifactStatus;
+  pipeline_step: VideoPipelineStep;
+  duration_seconds: number;
+  citations: Citation[];
+  storyboard: StoryboardSlide[];
+  download_url: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface QuotaSnapshot {
+  model: string;
+  tier: 'Free Tier';
+  rpm_used: number;
+  rpm_limit: number;
+  rpd_used: number;
+  rpd_limit: number;
+  tpm_used: number;
+  tpm_limit: number;
+  cache_hit_rate: number;
+  last_429_at: string | null;
+}
+
+export interface HealthStatus {
+  status: 'ok' | 'degraded';
+  db: 'connected' | 'mock';
+  chroma: 'connected' | 'mock';
+  ffmpeg: 'available' | 'simulated';
+  gemini_configured: boolean;
+  mode: 'mock' | 'live';
+}
+
+export interface AppErrorDetail {
+  code:
+    | 'AUTH_UNAUTHORIZED'
+    | 'WORKSPACE_FORBIDDEN'
+    | 'WORKSPACE_LIMIT_REACHED'
+    | 'UNSUPPORTED_FILE_TYPE'
+    | 'FILE_TOO_LARGE'
+    | 'PDF_ENCRYPTED'
+    | 'PDF_EMPTY'
+    | 'PDF_SCANNED_NO_TEXT'
+    | 'NO_ACTIVE_SOURCES'
+    | 'GEMINI_RATE_LIMITED'
+    | 'GEMINI_UPSTREAM_ERROR'
+    | 'VIDEO_FFMPEG_FAILED'
+    | 'NETWORK_ERROR';
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface AppErrorPayload {
+  error: AppErrorDetail;
+}
+
+export class CampusDocsApiError extends Error {
+  public readonly code: AppErrorDetail['code'];
+  public readonly status: number;
+  public readonly details?: Record<string, unknown>;
+
+  constructor(payload: AppErrorDetail, status = 400) {
+    super(payload.message);
+    this.name = 'CampusDocsApiError';
+    this.code = payload.code;
+    this.status = status;
+    this.details = payload.details;
+  }
+}
+
+export interface UploadRejection {
+  filename: string;
+  error_code: DocumentErrorCode;
+  error_message: string;
+}
+
+export interface UploadResponse {
+  uploaded: DocumentItem[];
+  rejected: UploadRejection[];
+}
+
+export type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'unsupported';
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'success' | 'warning' | 'error' | 'info';
+}

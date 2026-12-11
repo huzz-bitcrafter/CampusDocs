@@ -1,0 +1,274 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Core Neutral Light Mode (Material 3 Academic Palette) */
+  --bg-rail: #FFFFFF;
+  --bg-rail-border: #E2E6EF;
+  --bg-rail-text: #4B5563;
+  --bg-rail-text-active: #1B57D0;
+  --bg-rail-active: #E8F0FE;
+  --bg-rail-hover: #F1F4F9;
+
+  --bg-obsidian-canvas: #F0F3F9;
+  --bg-island: #FFFFFF;
+  --bg-island-hover: #F7F9FC;
+  --bg-tile: #F1F4F9;
+  --bg-tile-hover: #E5EBF5;
+  --bg-well: #EEF2F7;
+  --bg-callout: #EBF2FF;
+
+  --bg-sidebar: #F6F8FC;
+  --bg-canvas: #FFFFFF;
+  --bg-viewer: #EEF2F7;
+  --bg-surface-muted: #F1F4F9;
+  --bg-elevated: #FFFFFF;
+
+  --text-primary: #181A20;
+  --text-secondary: #44474E;
+  --text-muted: #6E737D;
+  --text-emphasis: #0F1117;
+
+  --border-subtle: #E1E5EE;
+  --border-hairline: #EAEEF5;
+  --border-strong: #C8D0DF;
+
+  --accent-primary: #1B57D0;
+  --accent-hover: #1D4ED8;
+  --accent-sky: #1B57D0;
+  --accent-soft: #E8F0FE;
+
+  --user-bubble-bg: #181A20;
+  --user-bubble-text: #FFFFFF;
+  --citation-bg: #E8F0FE;
+  --citation-text: #1B57D0;
+  --citation-hover: #D2E3FC;
+  --pdf-highlight: #FEF08A;
+
+  --status-success: #15803D;
+  --status-warning: #B45309;
+  --status-error: #B91C1C;
+  --status-info: #0369A1;
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --shadow-toast: 0 12px 28px rgba(15, 23, 42, 0.24);
+
+  --bg-notebook-canvas: #F0F3F9;
+  --notebook-card-bg: #FFFFFF;
+  --notebook-card-border: #E2E6F0;
+  --notebook-promo-bg: linear-gradient(90deg, #E8F1FF 0%, #E6F8EE 100%);
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dark {
+  /* Pure Neutral Obsidian Dark Mode (Zero Navy-Slate Tints) */
+  --bg-rail: #141416;
+  --bg-rail-border: rgba(255, 255, 255, 0.07);
+  --bg-rail-text: #9AA0A6;
+  --bg-rail-text-active: #E3E3E3;
+  --bg-rail-active: #282A2C;
+  --bg-rail-hover: rgba(255, 255, 255, 0.06);
+
+  --bg-obsidian-canvas: #0E0E10;
+  --bg-island: #1E1F20;
+  --bg-island-hover: #26282B;
+  --bg-tile: #282A2C;
+  --bg-tile-hover: #323438;
+  --bg-well: #161719;
+  --bg-callout: #22262E;
+
+  --bg-sidebar: #161719;
+  --bg-canvas: #141517;
+  --bg-viewer: #161719;
+  --bg-surface-muted: #282A2C;
+  --bg-elevated: #1E1F20;
+
+  --text-primary: #E3E3E3;
+  --text-secondary: #C4C7C5;
+  --text-muted: #9AA0A6;
+  --text-emphasis: #FFFFFF;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-hairline: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --accent-primary: #2563EB;
+  --accent-hover: #3B82F6;
+  --accent-sky: #8AB4F8;
+  --accent-soft: #283548;
+
+  --user-bubble-bg: #2563EB;
+  --user-bubble-text: #FFFFFF;
+  --citation-bg: #283548;
+  --citation-text: #8AB4F8;
+  --citation-hover: #33445C;
+  --pdf-highlight: rgba(245, 158, 11, 0.34);
+
+  --status-success: #4ADE80;
+  --status-warning: #FBBF24;
+  --status-error: #F28B82;
+  --status-info: #8AB4F8;
+
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --shadow-toast: 0 12px 28px rgba(0, 0, 0, 0.65);
+
+  --bg-notebook-canvas: #0E0E10;
+  --notebook-card-bg: #1E1F20;
+  --notebook-card-border: rgba(255, 255, 255, 0.06);
+  --notebook-promo-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, rgba(21, 128, 61, 0.16) 100%);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: var(--bg-obsidian-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes citationPulse {
+  0% {
+    background-color: var(--pdf-highlight);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--pdf-highlight) 65%, transparent);
+  }
+  50% {
+    background-color: color-mix(in srgb, var(--pdf-highlight) 85%, transparent);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--pdf-highlight) 25%, transparent);
+  }
+  100% {
+    background-color: var(--pdf-highlight);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.pdf-citation-highlight {
+  background-color: var(--pdf-highlight);
+  border-radius: 6px;
+  animation: citationPulse 1.3s ease-out 2;
+}
+
+.dark .pdf-citation-highlight h2,
+.dark .pdf-citation-highlight p {
+  color: #FEF9C3;
+}
+
+.dark .pdf-citation-highlight table {
+  background-color: #1E1F20;
+  color: #E3E3E3;
+}
+
+.dark .pdf-citation-highlight th {
+  background-color: #282A2C;
+  color: #FEF9C3;
+}
+
+.dark .pdf-citation-highlight td {
+  color: #E3E3E3;
+}
+
+@keyframes voiceRing {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-info) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--status-info) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-info) 0%, transparent);
+  }
+}
+
+.voice-listening-ring {
+  animation: voiceRing 1.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes eqBounce {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar-1 {
+  animation: eqBounce 0.7s ease-in-out infinite;
+}
+.eq-bar-2 {
+  animation: eqBounce 0.7s ease-in-out 0.15s infinite;
+}
+.eq-bar-3 {
+  animation: eqBounce 0.7s ease-in-out 0.3s infinite;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 75%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-citation-highlight,
+  .voice-listening-ring,
+  .eq-bar-1,
+  .eq-bar-2,
+  .eq-bar-3 {
+    animation: none;
+  }
+}

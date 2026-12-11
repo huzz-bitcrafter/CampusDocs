@@ -1,0 +1,809 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiClient } from './api/client';
+import {
+  CampusDocsApiError,
+  type Citation,
+  type Conversation,
+  type DocumentItem,
+  type MediaArtifact,
+  type Message,
+  type QuerySelectedContext,
+  type QuotaSnapshot,
+  type ToastItem,
+  type UploadRejection,
+  type User,
+  type Workspace,
+} from './types/api';
+import type { WorkspaceCustomization } from './types/workspace';
+import { countActiveSelectedSources } from './utils/ragLogic';
+import { useTheme } from './hooks/useTheme';
+import { useAudioPlayer } from './hooks/useAudioPlayer';
+import { useVoiceInput } from './hooks/useVoiceInput';
+import { useDocumentPolling } from './hooks/useDocumentPolling';
+import { DarkIconRail } from './components/layout/DarkIconRail';
+import { ToastContainer } from './components/common/ToastContainer';
+import { SettingsModal } from './components/common/SettingsModal';
+import { CreateWorkspaceModal } from './components/common/CreateWorkspaceModal';
+import { CustomizeWorkspaceModal } from './components/workspaces/CustomizeWorkspaceModal';
+import { UploadDropzone } from './components/documents/UploadDropzone';
+import { StudioDrawer } from './components/media/StudioDrawer';
+import { AuthPage } from './pages/AuthPage';
+import { WorkspacePage } from './pages/WorkspacePage';
+import { DocumentsManagerPage } from './pages/DocumentsManagerPage';
+import { WorkspacesHomePage } from './pages/WorkspacesHomePage';
+import { NotebookStudioSection } from './components/notebook/NotebookStudioSection';
+
+export default function App() {
+  const { theme, setTheme, toggleTheme } = useTheme();
+  const audioPlayer = useAudioPlayer();
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [activeView, setActiveView] = useState<'home' | 'notebook' | 'workspace' | 'documents'>('home');
+
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [mediaArtifacts, setMediaArtifacts] = useState<MediaArtifact[]>([]);
+  const [quota, setQuota] = useState<QuotaSnapshot | null>(null);
+
+  const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
+  const [activePageNumber, setActivePageNumber] = useState(1);
+  const [highlightedCitation, setHighlightedCitation] = useState<Citation | null>(null);
+
+  const [composerValue, setComposerValue] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioPrefillTopic, setStudioPrefillTopic] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [createWsOpen, setCreateWsOpen] = useState(false);
+  const [customizeModal, setCustomizeModal] = useState<{
+    workspace: Workspace;
+    focusTitle: boolean;
+  } | null>(null);
+  const [notebookSplitPdfInit, setNotebookSplitPdfInit] = useState(false);
+
+  const [autoSpeakVoice, setAutoSpeakVoice] = useState(true);
+  const [simulate429, setSimulate429] = useState(false);
+  const [rateLimitBanner, setRateLimitBanner] = useState<{
+    message: string;
+    countdown: number;
+  } | null>(null);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const pendingRetryRef = useRef<{ question: string; mode: 'text' | 'voice' } | null>(null);
+
+  const addToast = useCallback(
+    (message: string, tone: ToastItem['tone'] = 'success') => {
+      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const refreshQuota = useCallback(async () => {
+    try {
+      const q = await apiClient.getQuota();
+      setQuota(q);
+    } catch {
+      // Ignore transient quota poll errors
+    }
+  }, []);
+
+  const loadWorkspaceData = useCallback(
+    async (workspaceId: string) => {
+      const [docs, convs, media] = await Promise.all([
+        apiClient.getDocuments(workspaceId),
+        apiClient.getConversations(workspaceId),
+        apiClient.getMediaArtifacts(workspaceId),
+      ]);
+
+      setDocuments(docs);
+      setConversations(convs);
+      setMediaArtifacts(media);
+      setHighlightedCitation(null);
+
+      const firstUsable = docs.find(
+        (d) => d.status === 'ready' || d.status === 'low_quality_warning'
+      );
+      setActiveDocumentId(firstUsable?.id ?? null);
+      setActivePageNumber(1);
+
+      if (convs.length > 0) {
+        const firstConv = convs[0];
+        setActiveConversationId(firstConv.id);
+        const msgs = await apiClient.getMessages(workspaceId, firstConv.id);
+        setMessages(msgs);
+      } else {
+        const created = await apiClient.createConversation(workspaceId, 'New Study Conversation');
+        setConversations([created]);
+        setActiveConversationId(created.id);
+        setMessages([]);
+      }
+    },
+    []
+  );
+
+  // Initial bootstrap (demo-ready on first render in mock mode, unless ?view=auth)
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams(window.location.search);
+    const forceAuth = params.get('view') === 'auth';
+
+    async function init() {
+      try {
+        if (forceAuth) {
+          setAuthChecking(false);
+          return;
+        }
+        const me = await apiClient.me();
+        if (!active) return;
+        setUser(me);
+        const wsList = await apiClient.getWorkspaces();
+        if (!active) return;
+        setWorkspaces(wsList);
+        if (wsList.length > 0) {
+          const defaultWs = wsList.find((w) => w.id === 'ws_cn_cs302') ?? wsList[0];
+          setActiveWorkspaceId(defaultWs.id);
+          await loadWorkspaceData(defaultWs.id);
+        }
+        await refreshQuota();
+      } catch {
+        // User not authenticated -> show AuthPage
+      } finally {
+        if (active) setAuthChecking(false);
+      }
+    }
+
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [loadWorkspaceData, refreshQuota]);
+
+  const handleAuthenticated = async (authedUser: User) => {
+    setUser(authedUser);
+    const wsList = await apiClient.getWorkspaces();
+    setWorkspaces(wsList);
+    if (wsList.length > 0) {
+      setActiveWorkspaceId(wsList[0].id);
+      await loadWorkspaceData(wsList[0].id);
+    }
+    await refreshQuota();
+    addToast(`Signed in as ${authedUser.full_name}`, 'success');
+  };
+
+  const handleLogout = async () => {
+    audioPlayer.stop();
+    await apiClient.logout();
+    setUser(null);
+    setStudioOpen(false);
+    setSettingsOpen(false);
+  };
+
+  const activeWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null,
+    [workspaces, activeWorkspaceId]
+  );
+
+  const activeDocument = useMemo(
+    () => documents.find((d) => d.id === activeDocumentId) ?? null,
+    [documents, activeDocumentId]
+  );
+
+  const activeSourceCount = useMemo(() => countActiveSelectedSources(documents), [documents]);
+
+  // Live ingestion polling (pending -> extracting -> indexing -> ready)
+  useDocumentPolling({
+    workspaceId: activeWorkspace?.id ?? null,
+    documents,
+    onDocumentsUpdated: setDocuments,
+    onDocumentIndexed: (doc) => {
+      addToast(`${doc.original_filename} indexed (${doc.page_count} pages)`, 'success');
+      if (!activeDocumentId) {
+        setActiveDocumentId(doc.id);
+        setActivePageNumber(1);
+      }
+    },
+  });
+
+  // Switch isolated workspace
+  const handleSelectWorkspace = async (workspaceId: string) => {
+    if (workspaceId === activeWorkspaceId) return;
+    audioPlayer.stop();
+    setActiveDocumentId(null);
+    setActivePageNumber(1);
+    setActiveWorkspaceId(workspaceId);
+    setRateLimitBanner(null);
+    await loadWorkspaceData(workspaceId);
+    const ws = workspaces.find((w) => w.id === workspaceId);
+    if (ws) {
+      addToast(`Switched to ${ws.name} (${ws.subject_code})`, 'info');
+    }
+  };
+
+  const handleCreateWorkspace = async (payload: {
+    name: string;
+    subject_code: string;
+    description: string;
+  }) => {
+    const created = await apiClient.createWorkspace(payload);
+    setWorkspaces((prev) => [created, ...prev]);
+    setActiveWorkspaceId(created.id);
+    await loadWorkspaceData(created.id);
+    addToast(`Workspace “${created.name}” created`, 'success');
+  };
+
+  const handleSaveWorkspaceCustomization = async (
+    workspaceId: string,
+    customization: WorkspaceCustomization
+  ) => {
+    const updated = await apiClient.updateWorkspaceCustomization(workspaceId, customization);
+    setWorkspaces((prev) => prev.map((w) => (w.id === workspaceId ? updated : w)));
+    addToast(`Updated “${updated.name}”`, 'success');
+  };
+
+  const handleDeleteWorkspace = async (workspaceId: string) => {
+    await apiClient.deleteWorkspace(workspaceId);
+    const remaining = workspaces.filter((w) => w.id !== workspaceId);
+    setWorkspaces(remaining);
+    if (activeWorkspaceId === workspaceId && remaining.length > 0) {
+      const fallback = remaining.find((w) => !w.is_featured) ?? remaining[0];
+      setActiveWorkspaceId(fallback.id);
+      await loadWorkspaceData(fallback.id);
+    }
+    addToast('Workspace & ChromaDB vectors deleted', 'success');
+  };
+
+  const handleOpenWorkspaceFromHome = async (
+    workspaceId: string,
+    targetView: 'notebook' | 'workspace' = 'notebook'
+  ) => {
+    if (workspaceId !== activeWorkspaceId) {
+      audioPlayer.stop();
+      setActiveDocumentId(null);
+      setActivePageNumber(1);
+      setActiveWorkspaceId(workspaceId);
+      setRateLimitBanner(null);
+      await loadWorkspaceData(workspaceId);
+    }
+    if (targetView === 'workspace') {
+      setNotebookSplitPdfInit(true);
+      setActiveView('notebook');
+    } else {
+      setNotebookSplitPdfInit(false);
+      setActiveView('notebook');
+    }
+  };
+
+  // Conversations
+  const handleSelectConversation = async (convId: string) => {
+    if (!activeWorkspace) return;
+    setActiveConversationId(convId);
+    const msgs = await apiClient.getMessages(activeWorkspace.id, convId);
+    setMessages(msgs);
+  };
+
+  const handleNewConversation = async () => {
+    if (!activeWorkspace) return;
+    const created = await apiClient.createConversation(
+      activeWorkspace.id,
+      'New Study Conversation'
+    );
+    setConversations((prev) => [created, ...prev]);
+    setActiveConversationId(created.id);
+    setMessages([]);
+    if (activeView === 'documents') {
+      setActiveView('notebook');
+    }
+  };
+
+  const handleDeleteConversation = async (convId: string) => {
+    if (!activeWorkspace) return;
+    await apiClient.deleteConversation(activeWorkspace.id, convId);
+    const remaining = conversations.filter((c) => c.id !== convId);
+    setConversations(remaining);
+    if (activeConversationId === convId) {
+      if (remaining.length > 0) {
+        setActiveConversationId(remaining[0].id);
+        const msgs = await apiClient.getMessages(activeWorkspace.id, remaining[0].id);
+        setMessages(msgs);
+      } else {
+        await handleNewConversation();
+      }
+    }
+    addToast('Conversation deleted', 'info');
+  };
+
+  // Document actions
+  const handleToggleSource = async (docId: string, selected: boolean) => {
+    if (!activeWorkspace) return;
+    const updated = await apiClient.toggleDocumentSelection(activeWorkspace.id, docId, selected);
+    setDocuments((prev) => prev.map((d) => (d.id === docId ? updated : d)));
+  };
+
+  const handleBulkSelect = async (selected: boolean) => {
+    if (!activeWorkspace) return;
+    const updated = await apiClient.bulkSelectDocuments(activeWorkspace.id, selected);
+    setDocuments(updated);
+  };
+
+  const handleUploadComplete = async (uploadedCount: number, rejections: UploadRejection[]) => {
+    if (!activeWorkspace) return;
+    const latest = await apiClient.getDocuments(activeWorkspace.id);
+    setDocuments(latest);
+    setWorkspaces((prev) =>
+      prev.map((w) => (w.id === activeWorkspace.id ? { ...w, doc_count: latest.length } : w))
+    );
+    if (uploadedCount > 0) {
+      addToast(
+        `${uploadedCount} ${uploadedCount === 1 ? 'PDF' : 'PDFs'} queued for PyMuPDF extraction & indexing`,
+        'info'
+      );
+    }
+    if (rejections.length > 0) {
+      addToast(`${rejections[0].filename}: ${rejections[0].error_code}`, 'error');
+    }
+  };
+
+  const handleDeleteDocument = async (doc: DocumentItem) => {
+    if (!activeWorkspace) return;
+    await apiClient.deleteDocument(activeWorkspace.id, doc.id);
+    const remaining = documents.filter((d) => d.id !== doc.id);
+    setDocuments(remaining);
+    setWorkspaces((prev) =>
+      prev.map((w) => (w.id === activeWorkspace.id ? { ...w, doc_count: remaining.length } : w))
+    );
+    if (activeDocumentId === doc.id) {
+      const next = remaining.find(
+        (d) => d.status === 'ready' || d.status === 'low_quality_warning'
+      );
+      setActiveDocumentId(next?.id ?? null);
+      setActivePageNumber(1);
+    }
+    addToast('Document & ChromaDB vectors deleted', 'success');
+  };
+
+  const handleCopyDocumentId = async (doc: DocumentItem) => {
+    try {
+      await navigator.clipboard.writeText(doc.id);
+    } catch {
+      // Fallback for sandboxed iframe clipboard
+    }
+    addToast('Document ID copied!', 'success');
+  };
+
+  // Query submission (text, selection quick action, or voice)
+  const submitRagQuery = useCallback(
+    async (
+      questionText: string,
+      inputMode: 'text' | 'voice' = 'text',
+      selectedContext?: QuerySelectedContext
+    ) => {
+      if (!activeWorkspace || !activeConversationId) return;
+      const cleaned = questionText.trim();
+      if (!cleaned) return;
+
+      setIsSubmitting(true);
+      setComposerValue('');
+      setRateLimitBanner(null);
+
+      try {
+        const res = await apiClient.queryConversation(activeWorkspace.id, activeConversationId, {
+          question: cleaned,
+          input_mode: inputMode,
+          selected_context: selectedContext,
+        });
+        setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
+        const updatedConvs = await apiClient.getConversations(activeWorkspace.id);
+        setConversations(updatedConvs);
+        await refreshQuota();
+
+        if (
+          inputMode === 'voice' &&
+          autoSpeakVoice &&
+          !res.assistant_message.insufficient_evidence
+        ) {
+          const spoken = res.assistant_message.content.replace(/\[\d+\]/g, '');
+          audioPlayer.play(res.assistant_message.id, spoken, 35);
+        }
+      } catch (err) {
+        if (err instanceof CampusDocsApiError && err.code === 'GEMINI_RATE_LIMITED') {
+          const waitSec = Number(err.details?.retry_after_seconds ?? 12);
+          pendingRetryRef.current = { question: cleaned, mode: inputMode };
+          setRateLimitBanner({ message: err.message, countdown: waitSec });
+          addToast('Gemini Free-Tier 429 cooldown active', 'warning');
+          await refreshQuota();
+        } else {
+          const message = err instanceof Error ? err.message : 'Query failed.';
+          addToast(message, 'error');
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [
+      activeWorkspace,
+      activeConversationId,
+      addToast,
+      audioPlayer,
+      autoSpeakVoice,
+      refreshQuota,
+    ]
+  );
+
+  // Automatic countdown for Gemini 429 cooldown banner
+  useEffect(() => {
+    if (!rateLimitBanner || rateLimitBanner.countdown <= 0) return;
+    const timer = window.setTimeout(() => {
+      if (rateLimitBanner.countdown === 1) {
+        setRateLimitBanner(null);
+        // Disable simulated 429 automatically so the retry succeeds smoothly in demos
+        if (simulate429) {
+          setSimulate429(false);
+          apiClient.setSimulate429(false);
+        }
+        const retry = pendingRetryRef.current;
+        pendingRetryRef.current = null;
+        if (retry) {
+          void submitRagQuery(retry.question, retry.mode);
+        }
+      } else {
+        setRateLimitBanner((prev) =>
+          prev ? { ...prev, countdown: prev.countdown - 1 } : null
+        );
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [rateLimitBanner, simulate429, submitRagQuery]);
+
+  // 5-state Voice Input hook
+  const voice = useVoiceInput({
+    isThinking: isSubmitting,
+    isSpeaking: audioPlayer.isPlaying,
+    onInterruptSpeech: audioPlayer.stop,
+    onInterimTranscript: (txt) => setComposerValue(txt),
+    onFinalTranscript: (transcript) => {
+      void submitRagQuery(transcript, 'voice');
+    },
+  });
+
+  // Citation click-to-jump
+  const handleCitationJump = (citation: Citation) => {
+    setActiveDocumentId(citation.document_id);
+    setActivePageNumber(citation.page_number);
+    setHighlightedCitation(citation);
+  };
+
+  // Per-answer Audio Overview
+  const handleRequestAudioOverview = async (messageId: string) => {
+    if (!activeWorkspace) return;
+    try {
+      const overview = await apiClient.generateAudioOverview(activeWorkspace.id, messageId);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, audio_overview: overview } : m))
+      );
+      audioPlayer.play(messageId, overview.script_text, overview.duration_estimate_sec);
+      addToast('Audio Overview ready', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Could not create Audio Overview', 'error');
+    }
+  };
+
+  const handleRateMessage = (messageId: string, rating: 'up' | 'down') => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId ? { ...m, helpful: m.helpful === rating ? null : rating } : m
+      )
+    );
+  };
+
+  const handleCreateExplainerFromMessage = (msg: Message) => {
+    const firstSentence = msg.content.replace(/\[\d+\]/g, '').split(/[.\n]/)[0].trim();
+    setStudioPrefillTopic(firstSentence.slice(0, 68) || activeWorkspace?.name || 'Revision Topic');
+    setStudioOpen(true);
+  };
+
+  const handleToggleSimulate429 = (enabled: boolean) => {
+    setSimulate429(enabled);
+    apiClient.setSimulate429(enabled);
+    addToast(
+      enabled
+        ? 'Gemini 429 simulation armed for next query'
+        : 'Gemini 429 simulation disabled',
+      enabled ? 'warning' : 'info'
+    );
+  };
+
+  if (authChecking) {
+    return (
+      <div
+        className="h-screen w-screen flex items-center justify-center text-[14px]"
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
+      >
+        Loading CampusDocs workspace…
+      </div>
+    );
+  }
+
+  if (!user || !activeWorkspace) {
+    return (
+      <AuthPage
+        onAuthenticated={handleAuthenticated}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
+  }
+
+  return (
+    <div
+      className="h-screen w-screen flex overflow-hidden"
+      style={{
+        backgroundColor: 'var(--bg-obsidian-canvas)',
+        color: 'var(--text-primary)',
+      }}
+    >
+      {/* Persistent 56px Vertical Left Taskbar across all views */}
+      <DarkIconRail
+        activeView={activeView}
+        onChangeView={setActiveView}
+        activeSourceCount={activeSourceCount}
+        studioOpen={studioOpen}
+        onToggleStudio={() => setStudioOpen((o) => !o)}
+        onOpenUpload={() => setUploadOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        user={user}
+        onLogout={handleLogout}
+      />
+
+      {/* Primary View: Dashboard Home, Obsidian 3-Island Workspace, Legacy Split Workspace, OR Documents Manager */}
+      {activeView === 'home' ? (
+        <WorkspacesHomePage
+          user={user}
+          workspaces={workspaces}
+          quota={quota}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onOpenWorkspace={(wsId, target) => void handleOpenWorkspaceFromHome(wsId, target)}
+          onCreateWorkspaceClick={() => setCreateWsOpen(true)}
+          onCustomizeWorkspace={(ws, focusTitle = false) =>
+            setCustomizeModal({ workspace: ws, focusTitle })
+          }
+          onDeleteWorkspace={handleDeleteWorkspace}
+          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenSettingsModal={() => setSettingsOpen(true)}
+          onLogout={handleLogout}
+          onNotify={addToast}
+        />
+      ) : activeView === 'notebook' ? (
+        <NotebookStudioSection
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onGoHome={() => setActiveView('home')}
+          onLogout={handleLogout}
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          onSelectWorkspace={handleSelectWorkspace}
+          onCreateWorkspace={() => setCreateWsOpen(true)}
+          onOpenCustomize={(focusTitle = false) =>
+            setCustomizeModal({ workspace: activeWorkspace, focusTitle })
+          }
+          documents={documents}
+          activeDocument={activeDocument}
+          activeDocumentId={activeDocumentId}
+          activePageNumber={activePageNumber}
+          highlightedCitation={highlightedCitation}
+          onClearHighlightedCitation={() => setHighlightedCitation(null)}
+          onChangePage={(page) => {
+            setActivePageNumber(page);
+            if (highlightedCitation && highlightedCitation.page_number !== page) {
+              setHighlightedCitation(null);
+            }
+          }}
+          onSelectionAction={(selectedCtx) => {
+            const actionLabel =
+              selectedCtx.action === 'Explain'
+                ? 'Explain'
+                : selectedCtx.action === 'Summarise'
+                  ? 'Summarise'
+                  : 'Extract key points from';
+            void submitRagQuery(
+              `${actionLabel} this passage from ${selectedCtx.file_name} (p.${selectedCtx.page_number}): "${selectedCtx.excerpt}"`,
+              'text',
+              selectedCtx
+            );
+          }}
+          activeSourceCount={activeSourceCount}
+          messages={messages}
+          mediaArtifacts={mediaArtifacts}
+          composerValue={composerValue}
+          onComposerChange={setComposerValue}
+          onSubmitQuery={(overrideQ) => void submitRagQuery(overrideQ ?? composerValue, 'text')}
+          onClearConversation={handleNewConversation}
+          onCitationJump={handleCitationJump}
+          onRateMessage={handleRateMessage}
+          onRequestAudioOverview={handleRequestAudioOverview}
+          onToggleSource={handleToggleSource}
+          onBulkToggleSources={handleBulkSelect}
+          onOpenDocumentInPdf={(docId) => {
+            setActiveDocumentId(docId);
+            setActivePageNumber(1);
+            setHighlightedCitation(null);
+          }}
+          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenUpload={() => setUploadOpen(true)}
+          onOpenExplainerStudio={(prefillTopic) => {
+            if (prefillTopic) setStudioPrefillTopic(prefillTopic);
+            setStudioOpen(true);
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          initialSplitPdfOpen={notebookSplitPdfInit}
+          isSubmitting={isSubmitting}
+          voiceState={voice.voiceState}
+          interimTranscript={voice.interimText}
+          voiceError={voice.errorMessage}
+          onToggleVoice={voice.toggleListening}
+          audioPlayer={audioPlayer}
+          quota={quota}
+          rateLimitBanner={rateLimitBanner}
+          onDismissRateLimit={() => setRateLimitBanner(null)}
+          onNotify={addToast}
+        />
+      ) : activeView === 'workspace' ? (
+        <WorkspacePage
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          onSelectWorkspace={handleSelectWorkspace}
+          onCreateWorkspace={() => setCreateWsOpen(true)}
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          onSelectConversation={handleSelectConversation}
+          onNewConversation={handleNewConversation}
+          onDeleteConversation={handleDeleteConversation}
+          documents={documents}
+          activeSourceCount={activeSourceCount}
+          activeDocument={activeDocument}
+          activePageNumber={activePageNumber}
+          highlightedCitation={highlightedCitation}
+          onClearHighlightedCitation={() => setHighlightedCitation(null)}
+          onSelectDocumentToView={(docId, page = 1) => {
+            setActiveDocumentId(docId);
+            setActivePageNumber(page);
+            setHighlightedCitation(null);
+          }}
+          onChangePage={(page) => {
+            setActivePageNumber(page);
+            if (highlightedCitation && highlightedCitation.page_number !== page) {
+              setHighlightedCitation(null);
+            }
+          }}
+          onToggleSource={handleToggleSource}
+          onBulkToggleSources={handleBulkSelect}
+          messages={messages}
+          composerValue={composerValue}
+          onComposerChange={setComposerValue}
+          onSubmitQuery={(overrideQ, selectedCtx) =>
+            void submitRagQuery(overrideQ ?? composerValue, 'text', selectedCtx)
+          }
+          onCitationJump={handleCitationJump}
+          onRateMessage={handleRateMessage}
+          onRequestAudioOverview={handleRequestAudioOverview}
+          onCreateExplainerFromMessage={handleCreateExplainerFromMessage}
+          isSubmitting={isSubmitting}
+          voiceState={voice.voiceState}
+          interimTranscript={voice.interimText}
+          voiceError={voice.errorMessage}
+          onToggleVoice={voice.toggleListening}
+          audioPlayer={audioPlayer}
+          quota={quota}
+          rateLimitBanner={rateLimitBanner}
+          onDismissRateLimit={() => setRateLimitBanner(null)}
+          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenUpload={() => setUploadOpen(true)}
+          onToggleStudio={() => setStudioOpen((o) => !o)}
+          studioOpen={studioOpen}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onCopySuccess={(msg) => addToast(msg, 'success')}
+        />
+      ) : (
+        <DocumentsManagerPage
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          onSelectWorkspace={handleSelectWorkspace}
+          onCreateWorkspace={() => setCreateWsOpen(true)}
+          documents={documents}
+          onToggleSelect={handleToggleSource}
+          onBulkSelect={handleBulkSelect}
+          onOpenInChat={(docId) => {
+            setActiveDocumentId(docId);
+            setActivePageNumber(1);
+            setNotebookSplitPdfInit(true);
+            setActiveView('notebook');
+          }}
+          onOpenUpload={() => setUploadOpen(true)}
+          onDeleteDocument={handleDeleteDocument}
+          onCopyDocumentId={handleCopyDocumentId}
+          onBackToChat={() => {
+            setNotebookSplitPdfInit(false);
+            setActiveView('notebook');
+          }}
+        />
+      )}
+
+      {/* Explainer Video Studio Drawer */}
+      <StudioDrawer
+        isOpen={studioOpen}
+        onClose={() => setStudioOpen(false)}
+        workspace={activeWorkspace}
+        artifacts={mediaArtifacts}
+        activeSourceCount={activeSourceCount}
+        prefilledTopic={studioPrefillTopic}
+        onClearPrefilledTopic={() => setStudioPrefillTopic('')}
+        onArtifactsUpdated={setMediaArtifacts}
+        onNotify={addToast}
+        onPlayNarration={(id, text, dur) => audioPlayer.play(id, text, dur)}
+        onStopNarration={audioPlayer.stop}
+        activeAudioId={audioPlayer.activeId}
+        isAudioPlaying={audioPlayer.isPlaying}
+      />
+
+      {/* Upload PDF Dropzone Modal */}
+      <UploadDropzone
+        isOpen={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        workspace={activeWorkspace}
+        currentDocCount={documents.length}
+        onUploadComplete={handleUploadComplete}
+      />
+
+      {/* Create Subject Workspace Modal */}
+      <CreateWorkspaceModal
+        isOpen={createWsOpen}
+        onClose={() => setCreateWsOpen(false)}
+        onCreate={handleCreateWorkspace}
+      />
+
+      {/* Customize Workspace Experience Modal */}
+      <CustomizeWorkspaceModal
+        isOpen={Boolean(customizeModal)}
+        workspace={customizeModal?.workspace ?? null}
+        focusTitleOnOpen={customizeModal?.focusTitle ?? false}
+        onClose={() => setCustomizeModal(null)}
+        onSave={handleSaveWorkspaceCustomization}
+      />
+
+      {/* Settings & Diagnostics Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onSetTheme={setTheme}
+        isSttSupported={voice.isSupported}
+        isTtsSupported={audioPlayer.isTtsSupported}
+        autoSpeakVoice={autoSpeakVoice}
+        onToggleAutoSpeak={setAutoSpeakVoice}
+        simulate429={simulate429}
+        onToggleSimulate429={handleToggleSimulate429}
+      />
+
+      {/* Bottom-Right Floating Dark Toast Notifications */}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}

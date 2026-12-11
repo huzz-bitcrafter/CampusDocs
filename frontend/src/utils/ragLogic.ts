@@ -1,0 +1,195 @@
+import type { Citation, Conversation, DocumentErrorCode, DocumentItem } from '../types/api';
+
+export const MAX_PDF_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_WORKSPACE_DOCS = 50;
+
+export interface ParsedSegment {
+  type: 'text' | 'citation';
+  value: string;
+  citationIndex?: number;
+}
+
+/**
+ * Splits assistant answer copy into plain text runs and validated [n] citation tokens.
+ * Never uses HTML injection; components render tokens directly as safe React elements.
+ */
+export function parseCitationSegments(content: string, citations: Citation[]): ParsedSegment[] {
+  const validIndexes = new Set(citations.map((c) => c.index));
+  const regex = /\[(\d+)\]/g;
+  const segments: ParsedSegment[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(content)) !== null) {
+    const start = match.index;
+    const end = regex.lastIndex;
+    const num = Number(match[1]);
+
+    if (start > lastIndex) {
+      segments.push({ type: 'text', value: content.slice(lastIndex, start) });
+    }
+
+    if (validIndexes.has(num)) {
+      segments.push({ type: 'citation', value: match[0], citationIndex: num });
+    } else {
+      // Unverified marker stays plain text rather than creating a broken citation chip
+      segments.push({ type: 'text', value: match[0] });
+    }
+    lastIndex = end;
+  }
+
+  if (lastIndex < content.length) {
+    segments.push({ type: 'text', value: content.slice(lastIndex) });
+  }
+
+  return segments;
+}
+
+export interface FileValidationResult {
+  valid: boolean;
+  errorCode?: DocumentErrorCode;
+  errorMessage?: string;
+}
+
+export function validatePdfUploadCandidate(
+  file: { name: string; size: number; type?: string },
+  currentWorkspaceDocCount: number
+): FileValidationResult {
+  if (currentWorkspaceDocCount >= MAX_WORKSPACE_DOCS) {
+    return {
+      valid: false,
+      errorCode: 'WORKSPACE_LIMIT_REACHED',
+      errorMessage: `Workspace limit of ${MAX_WORKSPACE_DOCS} PDFs reached. Delete an unused document first.`,
+    };
+  }
+
+  const lowerName = file.name.trim().toLowerCase();
+  const hasPdfExt = lowerName.endsWith('.pdf');
+  const hasPdfMime = !file.type || file.type === 'application/pdf';
+
+  if (!hasPdfExt || !hasPdfMime) {
+    return {
+      valid: false,
+      errorCode: 'UNSUPPORTED_FILE_TYPE',
+      errorMessage: 'Only PDF (.pdf) documents are supported in CampusDocs workspaces.',
+    };
+  }
+
+  if (file.size <= 0) {
+    return {
+      valid: false,
+      errorCode: 'PDF_EMPTY',
+      errorMessage: 'The uploaded PDF file is empty (0 bytes).',
+    };
+  }
+
+  if (file.size > MAX_PDF_SIZE_BYTES) {
+    return {
+      valid: false,
+      errorCode: 'FILE_TOO_LARGE',
+      errorMessage: 'File exceeds the 25 MB maximum upload size per PDF.',
+    };
+  }
+
+  return { valid: true };
+}
+
+export function countActiveSelectedSources(documents: DocumentItem[]): number {
+  return documents.filter(
+    (doc) =>
+      doc.is_selected && (doc.status === 'ready' || doc.status === 'low_quality_warning')
+  ).length;
+}
+
+export function countUsableSources(documents: DocumentItem[]): number {
+  return documents.filter(
+    (doc) => doc.status === 'ready' || doc.status === 'low_quality_warning'
+  ).length;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+export function formatDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function formatRelativeDateGroup(
+  isoDate: string,
+  nowMs: number = Date.now()
+): 'TODAY' | 'YESTERDAY' | 'EARLIER' {
+  const date = new Date(isoDate);
+  const now = new Date(nowMs);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+  const ts = date.getTime();
+
+  if (ts >= startOfToday) return 'TODAY';
+  if (ts >= startOfYesterday) return 'YESTERDAY';
+  return 'EARLIER';
+}
+
+export function groupConversationsByDay(
+  conversations: Conversation[],
+  nowMs: number = Date.now()
+): { group: 'TODAY' | 'YESTERDAY' | 'EARLIER'; items: Conversation[] }[] {
+  const buckets: Record<'TODAY' | 'YESTERDAY' | 'EARLIER', Conversation[]> = {
+    TODAY: [],
+    YESTERDAY: [],
+    EARLIER: [],
+  };
+
+  const sorted = [...conversations].sort(
+    (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+  );
+
+  for (const conv of sorted) {
+    const label = formatRelativeDateGroup(conv.updated_at, nowMs);
+    buckets[label].push(conv);
+  }
+
+  return (['TODAY', 'YESTERDAY', 'EARLIER'] as const)
+    .filter((group) => buckets[group].length > 0)
+    .map((group) => ({ group, items: buckets[group] }));
+}
+
+export function buildQueryCacheKey(
+  workspaceId: string,
+  selectedDocIds: string[],
+  question: string
+): string {
+  const normalizedDocs = [...selectedDocIds].sort().join(',');
+  const normalizedQ = question.trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${workspaceId}::${normalizedDocs}::${normalizedQ}`;
+}
+
+const OUT_OF_SCOPE_SIGNALS = [
+  'weather',
+  'cricket',
+  'ipl',
+  'recipe',
+  'pasta',
+  'bitcoin',
+  'stock price',
+  'president',
+  'movie',
+  'quantum gravity',
+  'out-of-scope',
+  'out of scope',
+  'football',
+  'world cup',
+  'capital of france',
+  'horoscope',
+];
+
+export function isLikelyOutOfScopeQuery(question: string): boolean {
+  const q = question.toLowerCase();
+  return OUT_OF_SCOPE_SIGNALS.some((term) => q.includes(term));
+}

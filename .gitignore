@@ -1,0 +1,28 @@
+# Dependencies & builds
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/coverage/
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment & secrets (never commit .env)
+.env
+.env.*
+!.env.example
+
+# Runtime data & local vector stores
+data/
+
+# Tooling & temporary artifacts
+.playwright-cli/
+.aistudio/
+*.log
+.DS_Store
+Thumbs.db

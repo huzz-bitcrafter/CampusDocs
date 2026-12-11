@@ -1,0 +1,185 @@
+--- a/Design.md
++++ b/Design.md
+@@ -11,7 +11,7 @@
+ 1. **Dual-Pane Academic Verification (`CampusDocUIdemo3.webp` + `[REA-2]`):** Students should never lose sight of their source PDF while chatting. The center PDF Viewer and right Chat Panel remain locked side by side on desktop (`>= 1024px`) so clicking any citation `[1]` jumps straight to the cited page.
+ 2. **Clear Subject Boundaries (`Report §5.2`):** The active subject workspace name (`Computer Networks`, `DBMS`, etc.) and checked source count (`N sources` `[REA-1]`) stay visible in the top bar and composer so students always know what knowledge boundary is active.
+ 3. **Calm Utility with Explicit Status (`[REA-1]`, `[REA-3]`):** Ingestion steps (`extracting`, `indexing`), Gemini free-tier quota headroom, and voice states (`idle`, `listening`, `thinking`, `speaking`) use crisp, high-contrast semantic pills rather than modal interruptions.
+-4. **Original CampusDocs Identity:** Retains the dark left icon rail + crisp neutral workspace surfaces of the mockups while adopting an original academic **Cobalt & Amber** palette, distinct typography, and custom vector iconography.
++4. **Original CampusDocs Identity:** Retains the persistent left icon rail + floating-island workspace surfaces of the shipped frontend baseline while adopting the finalized dual palette — **Material 3 Academic Light** (`#F0F3F9` canvas, `#FFFFFF` islands/rail, cobalt `#1B57D0`) and **Neutral Obsidian Dark** (`#0E0E10` canvas, `#1E1F20` islands, `#282A2C` tiles/pills, `#141416` rail, sky `#8AB4F8`) — plus distinct typography and custom vector iconography.
+ 
+ ---
+ 
+@@ -21,29 +21,31 @@
+ 
+ | Semantic Token | Light Theme (Default) | Dark Theme | Usage |
+ | :--- | :--- | :--- | :--- |
+-| `--bg-rail` | `#0F1117` | `#090B10` | Far-left vertical icon navigation rail (`CampusDocUIdemo3`) |
+-| `--bg-sidebar` | `#F6F7F9` | `#12151E` | Secondary workspace & conversation history sidebar |
+-| `--bg-canvas` | `#FFFFFF` | `#161A23` | Primary top bar, chat background, document cards |
+-| `--bg-viewer` | `#EEF1F6` | `#0E1118` | Center PDF page backdrop framing PDF sheets |
+-| `--bg-surface-muted` | `#F1F3F7` | `#1E2330` | Assistant chat bubbles, search inputs, table headers |
+-| `--bg-elevated` | `#FFFFFF` | `#232938` | Popovers, citation hover cards, dropdown menus |
+-| `--text-primary` | `#111827` | `#F3F4F6` | Headings, primary copy, PDF viewer labels (Contrast > 12:1) |
+-| `--text-secondary` | `#4B5563` | `#B8C0CC` | Subtitles, source metadata, timestamps (Contrast > 6:1) |
+-| `--text-muted` | `#6B7280` | `#8B95A5` | Placeholders, disabled labels (Contrast >= 4.5:1 on canvas) |
+-| `--border-subtle` | `#E5E7EB` | `#2A3142` | Panel dividers, card strokes, list separators |
+-| `--border-strong` | `#D1D5DB` | `#3D465E` | Active inputs, focus outlines, PDF toolbar border |
+-| `--accent-primary` | `#2563EB` | `#3B82F6` | Primary CTAs, active nav badges, selected source checkmarks |
+-| `--accent-hover` | `#1D4ED8` | `#60A5FA` | Hover/active states on primary buttons |
+-| `--accent-soft` | `#EFF6FF` | `#1E2E4A` | Active conversation highlight, citation chip background |
+-| `--user-bubble-bg` | `#111827` | `#2563EB` | Student prompt bubble (`CampusDocUIdemo3` high-contrast pill) |
+-| `--user-bubble-text` | `#FFFFFF` | `#FFFFFF` | Student prompt text inside bubble |
+-| `--citation-bg` | `#DBEAFE` | `#1D3557` | Inline `[1]` citation chip fill (`[REA-2]`) |
+-| `--citation-text` | `#1E40AF` | `#93C5FD` | Inline `[1]` citation chip label |
+-| `--pdf-highlight` | `#FEF08A` | `#854D0E` | Cited passage / text-selection highlight tint |
+-| `--status-success` | `#15803D` | `#4ADE80` | `ready` index badge, copied/uploaded toast accent |
+-| `--status-warning` | `#B45309` | `#FBBF24` | `low_quality_warning`, Gemini free-tier approaching limit |
+-| `--status-error` | `#B91C1C` | `#F87171` | `failed` PDF (`PDF_ENCRYPTED` / `PDF_SCANNED_NO_TEXT`), `429` |
+-| `--status-info` | `#0369A1` | `#38BDF8` | `extracting` / `indexing` spinners, voice `listening` state |
++| `--bg-rail` | `#FFFFFF` | `#141416` | Far-left vertical icon navigation rail (white island in light; dedicated rail surface in dark) |
++| `--bg-sidebar` | `#FFFFFF` | `#1E1F20` | Secondary workspace & conversation history sidebar (floating island) |
++| `--bg-canvas` | `#F0F3F9` | `#0E0E10` | Primary canvas behind floating islands: top taskbar, editorial chat background |
++| `--bg-viewer` | `#E4E9F1` | `#0A0A0C` | Center PDF page backdrop framing PDF sheets |
++| `--bg-surface-muted` | `#E9EEF5` | `#282A2C` | Assistant chat bubbles, search inputs, table headers (tiles & pills) |
++| `--bg-elevated` | `#FFFFFF` | `#282A2C` | Popovers, citation hover cards, dropdown menus (raised by `--shadow-popover`) |
++| `--text-primary` | `#191B1E` | `#E8EAED` | Headings, primary copy, PDF viewer labels |
++| `--text-secondary` | `#444746` | `#9AA0A6` | Subtitles, source metadata, timestamps |
++| `--text-muted` | `#5F6368` | `#80868B` | Placeholders, disabled labels (Contrast >= 4.5:1 on canvas) |
++| `--border-subtle` | `#DADCE0` | `#333537` | Panel dividers, island strokes, list separators |
++| `--border-strong` | `#C0C4CC` | `#3C4043` | Active inputs, focus outlines, PDF toolbar border |
++| `--accent-primary` | `#1B57D0` | `#8AB4F8` | Primary CTAs, active nav badges, selected source checkmarks (cobalt in light / sky in dark) |
++| `--accent-hover` | `#1749B4` | `#A8C7FA` | Hover/active states on primary buttons |
++| `--accent-soft` | `#E1EAFB` | `#1E2A3C` | Active conversation highlight, citation chip background |
++| `--user-bubble-bg` | `#1B57D0` | `#8AB4F8` | Student prompt bubble (high-contrast cobalt / sky pill) |
++| `--user-bubble-text` | `#FFFFFF` | `#0E0E10` | Student prompt text inside bubble |
++| `--citation-bg` | `#DCE7FB` | `#1E2A3C` | Inline `[1]` citation chip fill (`[REA-2]`) |
++| `--citation-text` | `#16418F` | `#8AB4F8` | Inline `[1]` citation chip label |
++| `--pdf-highlight` | `#FEF08A` | `#854D0E` | Cited passage / text-selection highlight tint (unchanged) |
++| `--status-success` | `#15803D` | `#4ADE80` | `ready` index badge, copied/uploaded toast accent (unchanged) |
++| `--status-warning` | `#B45309` | `#FBBF24` | `low_quality_warning`, Gemini free-tier approaching limit (unchanged) |
++| `--status-error` | `#B91C1C` | `#F87171` | `failed` PDF (`PDF_ENCRYPTED` / `PDF_SCANNED_NO_TEXT`), `429` (unchanged) |
++| `--status-info` | `#0369A1` | `#38BDF8` | `extracting` / `indexing` spinners, voice `listening` state (unchanged) |
++
++> **Palette sync note:** the finalized surfaces are the **Neutral Obsidian Dark** set — `#0E0E10` canvas, `#1E1F20` floating islands, `#282A2C` tiles/pills, `#141416` left rail, `#8AB4F8` sky accents — and the **Material 3 Academic Light** set — `#F0F3F9` canvas, `#FFFFFF` islands/rail, `#1B57D0` cobalt — exactly as shipped in the frontend baseline (`src/index.css`). These two sets are authoritative; the remaining text/border/soft-tint tokens above are derived support tokens contrast-tuned to them (verified ratios in §7.1). `#0A0A0C` (`--bg-viewer`) sits one step below the dark canvas so white PDF sheets remain the brightest element on screen.
+ 
+ ---
+ 
+@@ -73,6 +75,7 @@
+   - Conversation & Source Sidebar: `256px` fixed width (collapsible to `0px` on `1024px–1279px`)
+   - Top Workspace Header: `56px` height + `36px` active-document sub-strip
+   - Main Split Stage: Center PDF Viewer (`48%`) + Resizable Divider (`4px`) + Right Chat & Media Panel (`52%`)
++  - Notebook Studio Floating-Island Layout (`NotebookStudioSection`, default workspace view): collapsible `Sources` island (`256–288px`) + editorial Chat canvas (fluid) + `Studio` tile panel (`300–320px`), separated by `16px` gutters; islands sit directly on `--bg-canvas` with `--radius-lg` + `--shadow-card`. The classic split view (`WorkspacePage`) opens via the inline `Split PDF` toggle.
+ 
+ ### 4.2 Border Radius & Elevation Shadows
+ | Token | Value | Usage |
+@@ -161,7 +164,11 @@
+ 
+ ```mermaid
+ flowchart LR
+-    AUTH["Auth Page\n(Login / Register)"] -->|"Valid JWT/Session"| WS_MAIN["Primary Split Workspace\n(Rail + Sidebar + PDF + Chat)"]
++    AUTH["Auth Page\n(Login / Register)"] -->|"Valid JWT/Session"| WS_HOME["Workspaces Home\n(Featured Packs + Recent Grid/List)"]
++    WS_HOME -->|"Open workspace / card click"| STUDIO["Notebook Studio\n(Sources + Chat + Studio Islands)"]
++    STUDIO -->|"Split PDF toggle / citation jump"| WS_MAIN["Primary Split Workspace\n(Rail + Sidebar + PDF + Chat)"]
++    WS_HOME -->|"Card ⋮ → Customize"| CUSTOMIZE["Customize Workspace Modal\n(Cover · Rename · Pinned Summary)"]
++    CUSTOMIZE -->|"Save cover / summary"| WS_HOME
+     WS_MAIN -->|"Click Documents Icon / Button"| DOCS_MGR["Documents Manager\n(Grid / List + Upload Dropzone)"]
+     DOCS_MGR -->|"Click Chat Icon on PDF"| WS_MAIN
+     WS_MAIN -->|"Click Studio Toggle"| STUDIO_DRAWER["Media & Explainer Drawer\n(Audio Overviews + MP4 Videos)"]
+@@ -170,6 +177,76 @@
+     WS_MAIN -->|"Click Settings Gear"| SETTINGS["Settings Modal\n(Theme, Gemini Quota, Voice Diagnostics)"]
+ ```
+ 
++
++### 5.5 Screen D: Workspaces Home (Featured Packs + Recent Workspaces)
++
++```text
+++----+---------------------------------------------------------------------------------------------+
++| [] | CAMPUSDOCS                            [ Search workspaces... ]    [ (Sun | Moon) ]  (A)     |
++|    |---------------------------------------------------------------------------------------------|
++|    | Good evening, Ananya                                  [ Grid | List ]    [+ New Workspace] |
++| C  |---------------------------------------------------------------------------------------------|
++| H  | FEATURED STUDY PACKS                                                                        |
++|    |  +---------------------------+  +---------------------------+  +---------------------------+ |
++| D  |  | [cover] Semester Sprint   |  | [cover] S7 ECE Bundle     |  | [cover] Regents Pack      | |
++| O  |  | 6 workspaces · updated    |  | 4 workspaces · updated    |  | 5 workspaces · updated    | |
++| C  |  +---------------------------+  +---------------------------+  +---------------------------+ |
++| S  | RECENT WORKSPACES (Grid)                                                                    |
++|    |  +---------------------------+  +---------------------------+  +---------------------------+ |
++|    |  | [cover] Computer Networks |  | [cover] DBMS              |  | [cover] Digital Electron. | |
++|    |  | S7 · 17 sources           |  | S6 · 9 sources            |  | S6 · 12 sources           | |
++|    |  | Updated 2h ago      [vim] |  | Updated 1d ago      [vim] |  | Updated 3d ago      [vim] | |
++|    |  +---------------------------+  +---------------------------+  +---------------------------+ |
+++----+---------------------------------------------------------------------------------------------+
++(A) Segmented Sun|Moon appearance switcher in the top taskbar sets the app-wide --bg-*/--text-* theme class.
++[vim] = per-card overflow menu: Open · Customize · Delete. List view mirrors rows with the same metadata.
++```
++
++### 5.6 Screen E: Notebook Studio — Floating-Island 3-Column Workspace (Default)
++
++```text
+++----+---------------------------------------------------------------------------------------------+
++| [] | Computer Networks             [Gemini · Free Tier] [17 sources]    [Studio] [Split PDF]      |
++|    |---------------------------------------------------------------------------------------------|
++|    |+-----------------+  +---------------------------------------------+  +--------------------+ |
++|    || SOURCES  [(v)]  |  | EDITORIAL CHAT CANVAS (unboxed)             |  | STUDIO (6 tiles)   | |
++|    || [+ Upload]      |  |                                             |  | +----------------+ | |
++| D  || [x] Unit3_TCP   |  |  ┌──────────┐  ┌──────────┐  ┌──────────┐   |  | | Audio Overview | | |
++| O  || [x] Lecture_06  |  |  │ Explain  │  │ Summarise│  │ Key Pts  │   |  | +----------------+ | |
++| C  || [ ] Syllabus    |  |  └──────────┘  └──────────┘  └──────────┘   |  | | Explainer Video| | |
++| S  || ...             |  |                                             |  | +----------------+ | |
++|    || "17 sources"    |  |  [Bot] Grounded answer text [1] [2] …       |  | | Split PDF  (->)| | |
++|    |+-----------------+  |  (>) Audio Overview · 0:48 · 2 srcs         |  | +----------------+ | |
++|    |                     |                                             |  | + 3 muted v2 tiles | |
++|    |                     |  ( floating pill composer                   |  | +--------------------+ |
++|    |                     |    [ Ask a question...          ] [Mic][>] )|  |                    | |
++|    |                     +---------------------------------------------+  |                    | |
+++----+---------------------------------------------------------------------------------------------+
++Islands (--radius-lg + --shadow-card) float on raw --bg-canvas with 16px gutters; Sources collapses to a rail pill.
++```
++
++### 5.7 Customize Workspace Modal + Workspace Hero Banner
++
++```text
++        +---------------------------------------------------------------+
++        | Customize Workspace                                       [X] |
++        |---------------------------------------------------------------|
++        | COVER IMAGE                                                   |
++        |   +-----------------------+   [ Upload cover ]                |
++        |   | current cover thumb   |   PNG / JPG / WebP · <= 5 MB      |
++        |   +-----------------------+   [ Remove cover ]                |
++        | WORKSPACE NAME    [ Computer Networks                   ]     |
++        | PINNED SUMMARY    ( ) Auto from sources   (•) Custom          |
++        |   [ One-paragraph scope note shown on the hero banner   ]     |
++        |                                              [Cancel] [Save]  |
++        +---------------------------------------------------------------+
++
+++---------------------------------------------------------------------------------------------+
++| [ hero cover image with gradient scrim ]       Computer Networks · S7 · ECE                 |
++|                                                Pinned summary: scope note strip…            |
+++---------------------------------------------------------------------------------------------+
++```
++
+ ---
+ 
+ ## 6. Component Inventory
+@@ -187,14 +264,17 @@
+ | **`SettingsModal`** | Preferences & Gemini Free-Tier diagnostics (`User Prompt`) | Light/Dark theme switcher, Gemini Free-Tier usage indicator (`RPM / RPD` from `/usage/quota`), Browser Speech API compatibility check, and optional auto-speak voice toggle. |
+ | **`ErrorBanner` & `Toast`** | Actionable error & confirmation feedback (`CampusDocUIdemo2`, `Rules §2`) | Bottom-right high-contrast toast (`Document deleted`, `PDF indexed`) and inline recoverable error banners (`PDF_ENCRYPTED`, `PDF_SCANNED_NO_TEXT`, `GEMINI_RATE_LIMITED`, `NO_ACTIVE_SOURCES`). |
+ | **`EmptyState`** | First-run guidance (`[REA-1]`) | Empty workspace state (`Drop lecture PDFs here to begin`) and new conversation state (`3` workspace-aware starter prompts + `"N sources selected"` badge). |
++| **`WorkspacesHomeView`** | Landing dashboard after login (`WorkspacesHomePage`; `CampusDocUIdemo1.webp` cover-grid lineage) | Featured study packs row + Recent Workspaces in Grid/List; cover thumbnails (`cover_image_url`), `doc_count` · `updated_at` metadata, card `⋮` menus (`Open`, `Customize`, `Delete`), `+ New Workspace` CTA, and the segmented `Sun | Moon` appearance switcher in the top taskbar (toggles the `--bg-*`/`--text-*` theme classes app-wide). |
++| **`NotebookStudioSection`** | Floating-island 3-column default workspace (NotebookLM-informed `[REA-1]`–`[REA-3]`) | Collapsible `Sources` island (`UploadDropzone` + `is_selected` checkboxes + live `"N sources"` counter), unboxed editorial `Chat` canvas (3-card starter prompt grid + floating pill composer with `CitationChip` answers + inline `AudioOverviewPlayer`), and the 6-tile `Studio` panel (Audio Overview, Explainer Video, `Split PDF` toggle -> `WorkspacePage`, plus v2 placeholders kept visually muted until `Phase 5`). Islands: `--radius-lg`, `--bg-sidebar`/`--bg-surface-muted` fills, `16px` gutters on `--bg-canvas`. |
++| **`CustomizeWorkspaceModal` & `WorkspaceHeroBanner`** | Workspace personalisation (`Architecture.md §8` cover + pinned-summary endpoints) | Modal: cover image upload (`POST /workspaces/{wid}/cover`, PNG/JPG/WebP `<= 5 MB`, client-side pre-check + progress, server errors `COVER_TOO_LARGE` / `COVER_BAD_TYPE`), workspace rename, `Auto summary` vs `Custom pinned summary` toggle + textarea (writes `use_custom_summary` / `custom_summary` via `PATCH /workspaces/{wid}`). Banner: hero cover (`GET /workspaces/{wid}/media?asset=cover`), workspace title, subject strip, pinned-summary line. |
+ 
+ ---
+ 
+ ## 7. Accessibility Notes (WCAG 2.1 AA)
+ 
+-1. **Contrast Verification:**
+-   - Light mode `#111827` on `#FFFFFF` (`17.7:1`), `#4B5563` on `#FFFFFF` (`7.5:1`), `#1E40AF` on `#DBEAFE` (`7.3:1`), `#FFFFFF` on `#2563EB` (`5.1:1`).
+-   - Dark mode `#F3F4F6` on `#161A23` (`14.1:1`), `#93C5FD` on `#1D3557` (`6.7:1`), `#FFFFFF` on `#2563EB` (`5.1:1`).
++1. **Contrast Verification (Neutral Obsidian / M3 Academic tokens, WCAG-computed):**
++   - Light mode `#191B1E` on `#FFFFFF` (`17.3:1`), `#444746` on `#FFFFFF` (`9.4:1`), `#16418F` on `#DCE7FB` (`7.7:1`), `#FFFFFF` on `#1B57D0` (`6.3:1`).
++   - Dark mode `#E8EAED` on `#0E0E10` (`16.0:1`), `#9AA0A6` on `#1E1F20` (`6.3:1`), `#8AB4F8` on `#1E2A3C` (`6.9:1`), `#0E0E10` on `#8AB4F8` (`9.2:1`), `#80868B` on `#0E0E10` (`5.2:1`).
+ 2. **Keyboard Navigation:**
+    - Full `Tab` order flows logically: Dark Rail -> Workspace/Conversation Sidebar -> PDF Controls -> Chat History & Citation Chips -> Composer Bar -> Mic/Send.
+    - `Enter` / `Space` activates citation chips, source checkboxes, and Audio/Voice buttons; `Escape` dismisses open citation popovers, selection quick bars, and modals.
