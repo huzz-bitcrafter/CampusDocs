@@ -27,6 +27,68 @@ export const USE_MOCK_API: boolean =
   (import.meta.env.VITE_USE_MOCK_API ?? 'true').toLowerCase() !== 'false';
 
 const TOKEN_KEY = 'campusdocs_access_token';
+let starterWorkspacePromise: Promise<Workspace> | null = null;
+
+function resolveApiOrigin(baseUrl: string): string {
+  try {
+    const fallbackOrigin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'http://localhost:8000';
+    return new URL(baseUrl, fallbackOrigin).origin;
+  } catch {
+    return 'http://localhost:8000';
+  }
+}
+
+export const API_ORIGIN: string = resolveApiOrigin(API_BASE_URL);
+
+export function appendAccessToken(rawUrl: string, token = getAuthToken()): string {
+  if (USE_MOCK_API || !token) return rawUrl;
+  try {
+    const base =
+      rawUrl.startsWith('/') ? API_ORIGIN : undefined;
+    const parsed = new URL(rawUrl, base);
+    parsed.searchParams.set('access_token', token);
+    return base ? `${parsed.origin}${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString();
+  } catch {
+    const sep = rawUrl.includes('?') ? '&' : '?';
+    return `${rawUrl}${sep}access_token=${encodeURIComponent(token)}`;
+  }
+}
+
+export function hydrateCoverImageUrl(
+  coverUrl: string | null | undefined,
+  token = getAuthToken()
+): string | null | undefined {
+  if (!coverUrl || USE_MOCK_API) return coverUrl;
+  if (coverUrl.startsWith('data:') || coverUrl.startsWith('blob:')) return coverUrl;
+  const absolute = coverUrl.startsWith('/') ? `${API_ORIGIN}${coverUrl}` : coverUrl;
+  if (!token) return absolute;
+  return absolute.includes('/media') ? appendAccessToken(absolute, token) : absolute;
+}
+
+export function stripCoverImageUrl(coverUrl: string | null | undefined): string | null | undefined {
+  if (!coverUrl) return coverUrl;
+  if (coverUrl.startsWith('data:') || coverUrl.startsWith('blob:')) return coverUrl;
+  try {
+    const parsed = new URL(coverUrl, API_ORIGIN);
+    parsed.searchParams.delete('access_token');
+    if (parsed.pathname.startsWith('/api/')) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    return parsed.toString();
+  } catch {
+    return coverUrl;
+  }
+}
+
+function hydrateWorkspace(ws: Workspace): Workspace {
+  return {
+    ...ws,
+    cover_image_url: hydrateCoverImageUrl(ws.cover_image_url),
+  };
+}
 
 export function getAuthToken(): string | null {
   try {
@@ -77,6 +139,10 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/register') {
+      setAuthToken(null);
+      starterWorkspacePromise = null;
+    }
     const errPayload = data as AppErrorPayload | null;
     if (errPayload?.error?.code) {
       throw new CampusDocsApiError(errPayload.error, res.status);
@@ -129,12 +195,16 @@ export const apiClient = {
   },
 
   async logout(): Promise<void> {
-    if (USE_MOCK_API) {
-      await mockAdapter.logout();
-    } else {
-      await requestJson<void>('/auth/logout', { method: 'POST', body: '{}' });
+    try {
+      if (USE_MOCK_API) {
+        await mockAdapter.logout();
+      } else if (getAuthToken()) {
+        await requestJson<void>('/auth/logout', { method: 'POST', body: '{}' });
+      }
+    } finally {
+      starterWorkspacePromise = null;
+      setAuthToken(null);
     }
-    setAuthToken(null);
   },
 
   async me(): Promise<User> {
@@ -143,7 +213,26 @@ export const apiClient = {
 
   // Workspaces
   async getWorkspaces(): Promise<Workspace[]> {
-    return USE_MOCK_API ? mockAdapter.getWorkspaces() : requestJson<Workspace[]>('/workspaces');
+    if (USE_MOCK_API) {
+      return mockAdapter.getWorkspaces();
+    }
+    const list = (await requestJson<Workspace[]>('/workspaces')).map(hydrateWorkspace);
+    // App.tsx routes to AuthPage whenever activeWorkspace is null; ensure a fresh
+    // student account lands cleanly inside WorkspacesHomePage with a starter workspace.
+    if (list.length === 0 && getAuthToken()) {
+      if (!starterWorkspacePromise) {
+        starterWorkspacePromise = this.createWorkspace({
+          name: 'General Coursework',
+          subject_code: 'STUDY101',
+          description: 'Starter workspace for your uploaded course PDFs.',
+        }).finally(() => {
+          starterWorkspacePromise = null;
+        });
+      }
+      const starter = await starterWorkspacePromise;
+      return [starter];
+    }
+    return list;
   },
 
   async createWorkspace(payload: {
@@ -151,36 +240,48 @@ export const apiClient = {
     subject_code: string;
     description?: string;
   }): Promise<Workspace> {
-    return USE_MOCK_API
-      ? mockAdapter.createWorkspace(payload)
-      : requestJson<Workspace>('/workspaces', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
+    if (USE_MOCK_API) {
+      return mockAdapter.createWorkspace(payload);
+    }
+    const ws = await requestJson<Workspace>('/workspaces', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return hydrateWorkspace(ws);
   },
 
   async updateWorkspace(
     workspaceId: string,
     payload: { name?: string; subject_code?: string; description?: string }
   ): Promise<Workspace> {
-    return USE_MOCK_API
-      ? mockAdapter.updateWorkspace(workspaceId, payload)
-      : requestJson<Workspace>(`/workspaces/${workspaceId}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
+    if (USE_MOCK_API) {
+      return mockAdapter.updateWorkspace(workspaceId, payload);
+    }
+    const ws = await requestJson<Workspace>(`/workspaces/${workspaceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return hydrateWorkspace(ws);
   },
 
   async updateWorkspaceCustomization(
     workspaceId: string,
     payload: WorkspaceCustomization
   ): Promise<Workspace> {
-    return USE_MOCK_API
-      ? mockAdapter.updateWorkspace(workspaceId, payload)
-      : requestJson<Workspace>(`/workspaces/${workspaceId}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
+    if (USE_MOCK_API) {
+      return mockAdapter.updateWorkspace(workspaceId, payload);
+    }
+    const cleanPayload: WorkspaceCustomization = {
+      ...payload,
+      ...(payload.cover_image_url !== undefined
+        ? { cover_image_url: stripCoverImageUrl(payload.cover_image_url) }
+        : {}),
+    };
+    const ws = await requestJson<Workspace>(`/workspaces/${workspaceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cleanPayload),
+    });
+    return hydrateWorkspace(ws);
   },
 
   async uploadWorkspaceCover(
@@ -192,10 +293,14 @@ export const apiClient = {
     }
     const form = new FormData();
     form.append('file', file);
-    return requestJson<{ cover_image_url: string }>(`/workspaces/${workspaceId}/cover`, {
+    const res = await requestJson<{ cover_image_url: string }>(`/workspaces/${workspaceId}/cover`, {
       method: 'POST',
       body: form,
     });
+    return {
+      cover_image_url:
+        hydrateCoverImageUrl(res.cover_image_url) ?? res.cover_image_url,
+    };
   },
 
   async deleteWorkspace(workspaceId: string): Promise<void> {
@@ -257,7 +362,7 @@ export const apiClient = {
   },
 
   getDocumentFileUrl(workspaceId: string, documentId: string): string {
-    return `${API_BASE_URL}/workspaces/${workspaceId}/documents/${documentId}/file`;
+    return appendAccessToken(`${API_BASE_URL}/workspaces/${workspaceId}/documents/${documentId}/file`);
   },
 
   async getDocumentPage(
@@ -367,7 +472,7 @@ export const apiClient = {
   },
 
   getMediaDownloadUrl(workspaceId: string, artifactId: string): string {
-    return `${API_BASE_URL}/workspaces/${workspaceId}/media/${artifactId}/download`;
+    return appendAccessToken(`${API_BASE_URL}/workspaces/${workspaceId}/media/${artifactId}/download`);
   },
 
   // Health & Quota
