@@ -25,10 +25,11 @@
 - [x] Phase 2 T4 (`phase2/workspace-customization`, PR #8 `3ba9205`): Added `icon`, `is_featured`, `is_archived`, `publisher`, `cover_variant`, `linked_workspace_id` to `Workspace` + Alembic migration `e8b21f9d3f06`, extended `PATCH /workspaces/{wid}`, validated MIME + magic bytes on `POST /cover`, enabled `?access_token=` / `?artifact_id=` on `GET /workspaces/{wid}/media`, and verified `doc_count`/`max_docs` + 403 isolation; `24/24` pytest passing.
 - [x] Phase 2 T5 (`phase2/poc-formal-runs`, PR #9 `14acfc1`): Added `scripts/run_poc_suite.py` running `POC-3` (two subject sets, `2/3` & `2/2` multi-PDF top-5 hits, `64/64` chunks 100% metadata intact) and `POC-5` (unfiltered leak vs `0` scoped leaks + `0` residual vectors after delete) via production backend services; documented in `docs/poc/poc3_poc5_report.md` with REA evidence audit (`24/24` pytest passing).
 - [x] Phase 3 T6 (`phase3/retrieval-scoping`, PR #10 `0f7689f`): Hardened `VectorService.query_workspace` + `get_active_document_ids` (`status IN ('ready', 'low_quality_warning') AND is_selected=True`), enforcing `WORKSPACE_FORBIDDEN` / `NO_ACTIVE_SOURCES`, AST direct-query guard, and cross-workspace ID bypass rejection; `27/27` pytest passing.
-- [x] Phase 3 T7 (`phase3/gemini-client`): Implemented `GeminiClient` + `SlidingWindowRateLimiter` in `llm_service.py` (RPM/TPM sliding window, 3-retry `1s->2s->4s` + jitter backoff honoring `Retry-After`, 5000-char/4-turn prompt cap, `messages.query_cache_key` caching + Alembic migration `cece6c217eb6`, `api_usage_logs` telemetry); stubbed-transport unit suite `31/31` pytest passing.
+- [x] Phase 3 T7 (`phase3/gemini-client`, PR #11 `c1babe6`): Implemented `GeminiClient` + `SlidingWindowRateLimiter` in `llm_service.py` (RPM/TPM sliding window, 3-retry `1s->2s->4s` + jitter backoff honoring `Retry-After`, 5000-char/4-turn prompt cap, `messages.query_cache_key` caching + Alembic migration `cece6c217eb6`, `api_usage_logs` telemetry); stubbed-transport unit suite `31/31` pytest passing.
+- [x] Phase 3 T8 (`phase3/rag-citation-validator`): Implemented `RagService` + `CitationValidator` (`[n]` metadata mapping, fabricated-marker stripping, `MIN_SIMILARITY_THRESHOLD=0.25` refusal precheck, `selected_context` Explain/Summarise/Key Points variants) + REA evidence audit (`docs/poc/t8_rag_citation_audit.md`); `34/34` pytest passing.
 
 ## In progress
-- [ ] Phase 3 tasks T8–T12 (`rag-citation-validator` -> `conversations-query` -> `usage-quota` -> `vitest-raglogic` -> `poc4-poc6-live`).
+- [ ] Phase 3 tasks T9–T12 (`conversations-query` -> `usage-quota` -> `vitest-raglogic` -> `poc4-poc6-live`).
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
