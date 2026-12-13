@@ -1,0 +1,309 @@
+{
+  "subject_set_a": {
+    "workspace_id": "5888e325-1a44-4720-83ac-d828b0340455",
+    "documents": [
+      {
+        "document_id": "e4f418a8-0967-4a4a-a905-004934fc2b95",
+        "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+        "page_count": 15,
+        "status": "ready",
+        "chunk_count": 42,
+        "extract_ms": 104.14,
+        "embed_ms": 3165.87
+      },
+      {
+        "document_id": "fea1ebeb-9e16-4a20-9c1a-73e1f23c50ef",
+        "file_name": "CampusDocs_Project_Progress_Report.pdf",
+        "page_count": 6,
+        "status": "ready",
+        "chunk_count": 16,
+        "extract_ms": 16.56,
+        "embed_ms": 374.71
+      }
+    ],
+    "active_doc_ids": [
+      "e4f418a8-0967-4a4a-a905-004934fc2b95",
+      "fea1ebeb-9e16-4a20-9c1a-73e1f23c50ef"
+    ],
+    "total_chunks": 58,
+    "total_ingest_ms": 3795.08
+  },
+  "subject_set_b": {
+    "workspace_id": "a348bc6a-579b-4a23-8536-b61143f38328",
+    "documents": [
+      {
+        "document_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440",
+        "file_name": "dbms_unit2_normalization.pdf",
+        "page_count": 3,
+        "status": "ready",
+        "chunk_count": 3,
+        "extract_ms": 11.5,
+        "embed_ms": 25.8
+      },
+      {
+        "document_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6",
+        "file_name": "dbms_unit4_bplus_trees.pdf",
+        "page_count": 3,
+        "status": "ready",
+        "chunk_count": 3,
+        "extract_ms": 11.89,
+        "embed_ms": 24.09
+      }
+    ],
+    "active_doc_ids": [
+      "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440",
+      "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6"
+    ],
+    "total_chunks": 6,
+    "total_ingest_ms": 116.22
+  },
+  "metadata_integrity": {
+    "total_chunks_checked": 64,
+    "invalid_metadata_count": 0,
+    "intact_pct": 100.0
+  },
+  "poc3": {
+    "subject_set_a": {
+      "workspace_id": "5888e325-1a44-4720-83ac-d828b0340455",
+      "multi_doc_queries": 2,
+      "total_queries": 3,
+      "results": [
+        {
+          "query": "What is the technology stack proposed for CampusDocs?",
+          "query_ms": 18.26,
+          "hit_count": 5,
+          "distinct_pdf_count": 2,
+          "distinct_files": [
+            "CampusDocs_Development_Roadmap_Guide.pdf",
+            "CampusDocs_Project_Progress_Report.pdf"
+          ],
+          "top_similarity": 0.5549,
+          "hits": [
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 1,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p1_c0",
+              "similarity": 0.5549
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 7,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p7_c0",
+              "similarity": 0.5206
+            },
+            {
+              "file_name": "CampusDocs_Project_Progress_Report.pdf",
+              "page_number": 1,
+              "chunk_id": "fea1ebeb-9e16-4a20-9c1a-73e1f23c50ef_p1_c0",
+              "similarity": 0.515
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 6,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p6_c2",
+              "similarity": 0.4895
+            },
+            {
+              "file_name": "CampusDocs_Project_Progress_Report.pdf",
+              "page_number": 2,
+              "chunk_id": "fea1ebeb-9e16-4a20-9c1a-73e1f23c50ef_p2_c0",
+              "similarity": 0.4579
+            }
+          ]
+        },
+        {
+          "query": "How does CampusDocs prevent cross-workspace leakage?",
+          "query_ms": 15.23,
+          "hit_count": 5,
+          "distinct_pdf_count": 2,
+          "distinct_files": [
+            "CampusDocs_Development_Roadmap_Guide.pdf",
+            "CampusDocs_Project_Progress_Report.pdf"
+          ],
+          "top_similarity": 0.6149,
+          "hits": [
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 7,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p7_c0",
+              "similarity": 0.6149
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 11,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p11_c0",
+              "similarity": 0.4561
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 8,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p8_c0",
+              "similarity": 0.4256
+            },
+            {
+              "file_name": "CampusDocs_Project_Progress_Report.pdf",
+              "page_number": 2,
+              "chunk_id": "fea1ebeb-9e16-4a20-9c1a-73e1f23c50ef_p2_c0",
+              "similarity": 0.3811
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 6,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p6_c2",
+              "similarity": 0.3646
+            }
+          ]
+        },
+        {
+          "query": "What are the proof-of-concept tests POC-1 through POC-8?",
+          "query_ms": 15.29,
+          "hit_count": 5,
+          "distinct_pdf_count": 1,
+          "distinct_files": [
+            "CampusDocs_Development_Roadmap_Guide.pdf"
+          ],
+          "top_similarity": 0.4562,
+          "hits": [
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 9,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p9_c0",
+              "similarity": 0.4562
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 12,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p12_c1",
+              "similarity": 0.3973
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 2,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p2_c2",
+              "similarity": 0.3701
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 11,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p11_c1",
+              "similarity": 0.3612
+            },
+            {
+              "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+              "page_number": 5,
+              "chunk_id": "e4f418a8-0967-4a4a-a905-004934fc2b95_p5_c1",
+              "similarity": 0.3609
+            }
+          ]
+        }
+      ]
+    },
+    "subject_set_b": {
+      "workspace_id": "a348bc6a-579b-4a23-8536-b61143f38328",
+      "multi_doc_queries": 2,
+      "total_queries": 2,
+      "results": [
+        {
+          "query": "How do BCNF decomposition and B+ Tree leaf node pointers work in DBMS?",
+          "query_ms": 15.78,
+          "hit_count": 5,
+          "distinct_pdf_count": 2,
+          "distinct_files": [
+            "dbms_unit2_normalization.pdf",
+            "dbms_unit4_bplus_trees.pdf"
+          ],
+          "top_similarity": 0.5883,
+          "hits": [
+            {
+              "file_name": "dbms_unit4_bplus_trees.pdf",
+              "page_number": 1,
+              "chunk_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6_p1_c0",
+              "similarity": 0.5883
+            },
+            {
+              "file_name": "dbms_unit2_normalization.pdf",
+              "page_number": 1,
+              "chunk_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440_p1_c0",
+              "similarity": 0.4283
+            },
+            {
+              "file_name": "dbms_unit2_normalization.pdf",
+              "page_number": 2,
+              "chunk_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440_p2_c0",
+              "similarity": 0.3735
+            },
+            {
+              "file_name": "dbms_unit2_normalization.pdf",
+              "page_number": 3,
+              "chunk_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440_p3_c0",
+              "similarity": 0.2337
+            },
+            {
+              "file_name": "dbms_unit4_bplus_trees.pdf",
+              "page_number": 3,
+              "chunk_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6_p3_c0",
+              "similarity": 0.2044
+            }
+          ]
+        },
+        {
+          "query": "Explain normalization trade-offs alongside Strict 2PL and B+ Tree disk indexing.",
+          "query_ms": 16.51,
+          "hit_count": 5,
+          "distinct_pdf_count": 2,
+          "distinct_files": [
+            "dbms_unit2_normalization.pdf",
+            "dbms_unit4_bplus_trees.pdf"
+          ],
+          "top_similarity": 0.5845,
+          "hits": [
+            {
+              "file_name": "dbms_unit4_bplus_trees.pdf",
+              "page_number": 1,
+              "chunk_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6_p1_c0",
+              "similarity": 0.5845
+            },
+            {
+              "file_name": "dbms_unit4_bplus_trees.pdf",
+              "page_number": 3,
+              "chunk_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6_p3_c0",
+              "similarity": 0.2963
+            },
+            {
+              "file_name": "dbms_unit4_bplus_trees.pdf",
+              "page_number": 2,
+              "chunk_id": "1a63d3b5-22a4-4f26-ae1e-cc7b3e9102e6_p2_c0",
+              "similarity": 0.271
+            },
+            {
+              "file_name": "dbms_unit2_normalization.pdf",
+              "page_number": 1,
+              "chunk_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440_p1_c0",
+              "similarity": 0.223
+            },
+            {
+              "file_name": "dbms_unit2_normalization.pdf",
+              "page_number": 2,
+              "chunk_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440_p2_c0",
+              "similarity": 0.1676
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "poc5": {
+    "unfiltered_returned_ws_b_for_b_query": true,
+    "unfiltered_ws_ids": [
+      "a348bc6a-579b-4a23-8536-b61143f38328",
+      "5888e325-1a44-4720-83ac-d828b0340455",
+      "a348bc6a-579b-4a23-8536-b61143f38328",
+      "5888e325-1a44-4720-83ac-d828b0340455",
+      "a348bc6a-579b-4a23-8536-b61143f38328"
+    ],
+    "filtered_ws_a_leaks_from_b": 0,
+    "filtered_ws_b_leaks_from_a": 0,
+    "deleted_doc_id": "8bb3c2f4-7fe6-493b-9ea9-93cbd0431440",
+    "residual_vectors_after_delete": 0
+  }
+}
