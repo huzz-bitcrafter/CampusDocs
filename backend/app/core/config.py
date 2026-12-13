@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     GEMINI_FREE_RPM_LIMIT: int = 15
     GEMINI_FREE_RPD_LIMIT: int = 1500
     GEMINI_FREE_TPM_LIMIT: int = 250000
+    MIN_SIMILARITY_THRESHOLD: float = 0.25
+    MAX_CONTEXT_CHARS: int = 5000
+    MAX_HISTORY_TURNS: int = 4
 
     @property
     def cors_origin_list(self) -> list[str]:
