@@ -134,10 +134,10 @@ uvicorn app.main:app --reload --port 8000
 ```powershell
 cd frontend
 npm install
-npm run dev                 # http://localhost:3000
+npm run dev -- --port 3000  # http://localhost:3000 (Vite dev server)
 ```
 
-`VITE_USE_MOCK_API="true"` (the default in `frontend/.env.example`) previews the full UI with no backend; set `"false"` to hit the live FastAPI server.
+`VITE_USE_MOCK_API="true"` (the default in `frontend/.env.example`) previews the full UI with no backend; set `VITE_USE_MOCK_API="false"` and `VITE_API_BASE_URL="http://localhost:8000/api/v1"` in `frontend/.env.local` (gitignored) to hit the live FastAPI server.
 
 ## Testing & POC evidence
 
