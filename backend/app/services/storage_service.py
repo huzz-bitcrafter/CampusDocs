@@ -60,11 +60,8 @@ class StorageService:
                 status_code=400,
                 details={"filename": filename},
             )
-        if content_type and content_type.lower() not in (
-            "application/pdf",
-            "application/x-pdf",
-            "application/octet-stream",
-        ):
+        normalized_mime = (content_type or "").split(";")[0].strip().lower()
+        if normalized_mime not in ("application/pdf", "application/x-pdf"):
             raise AppError(
                 code="UNSUPPORTED_FILE_TYPE",
                 message="Uploaded file MIME type must be application/pdf.",

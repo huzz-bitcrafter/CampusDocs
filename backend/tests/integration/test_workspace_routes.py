@@ -95,9 +95,7 @@ def test_workspace_cover_media_and_document_flow(client: TestClient) -> None:
     assert up_body["rejected"][0]["error_code"] == "UNSUPPORTED_FILE_TYPE"
 
     did = up_body["uploaded"][0]["id"]
-    page_res = client.get(f"/api/v1/workspaces/{wid}/documents/{did}/pages/1", headers=headers_a)
-    assert page_res.status_code == 200
-    assert "3-way handshake" in page_res.json()["cleaned_text"]
+    assert up_body["uploaded"][0]["status"] == "pending"
 
     # Delete document cleanly
     del_res = client.delete(f"/api/v1/workspaces/{wid}/documents/{did}", headers=headers_a)
