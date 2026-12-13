@@ -58,3 +58,31 @@ def test_health_live_payload_and_schema_tables() -> None:
     assert body["ffmpeg"] in ("available", "simulated", "unavailable")
     assert body["gemini_configured"] is True
     assert body["mode"] == "live"
+
+
+def test_cors_preflight_allows_localhost_3000_and_5173() -> None:
+    env_path = REPO_ROOT / ".env"
+    if not env_path.exists():
+        pytest.skip("Root .env is required for live CORS configuration verification.")
+
+    raw_env = {k: v for k, v in dotenv_values(env_path).items() if v is not None}
+    live_settings = Settings(_env_file=None, **raw_env)
+    app = create_app(settings_override=live_settings)
+
+    with TestClient(app) as tc:
+        for origin in ("http://localhost:3000", "http://localhost:5173"):
+            preflight = tc.options(
+                "/api/v1/health",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "authorization,content-type",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers.get("access-control-allow-origin") == origin
+            assert preflight.headers.get("access-control-allow-credentials") == "true"
+
+            get_res = tc.get("/api/v1/health", headers={"Origin": origin})
+            assert get_res.status_code == 200
+            assert get_res.headers.get("access-control-allow-origin") == origin
