@@ -166,6 +166,8 @@ class Message(Base):
     query_cache_key: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
     insufficient_evidence: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    helpful: Mapped[str | None] = mapped_column(String(16), nullable=True)
     model_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
