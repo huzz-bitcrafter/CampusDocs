@@ -12,12 +12,19 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.security import get_current_user_id
-from app.db.models import ApiUsageLog
+from app.db.models import ApiUsageLog, Conversation, Message
 from app.db.session import check_db_connectivity, get_db
 from app.schemas.health import HealthStatusOut, QuotaSnapshotOut
+from app.services.llm_service import SlidingWindowRateLimiter, get_process_limiter
 from app.services.vector_service import VectorService
 
 router = APIRouter(tags=["health"])
+
+
+def get_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return get_process_limiter(settings)
 
 
 @router.get("/health", response_model=HealthStatusOut)
@@ -51,12 +58,13 @@ def get_usage_quota(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_rate_limiter),
 ) -> QuotaSnapshotOut:
     now = datetime.now(timezone.utc)
     one_min_ago = now - timedelta(minutes=1)
     one_day_ago = now - timedelta(days=1)
 
-    rpm_used = int(
+    db_rpm_used = int(
         db.scalar(
             select(func.count(ApiUsageLog.id)).where(
                 ApiUsageLog.user_id == user_id,
@@ -74,7 +82,7 @@ def get_usage_quota(
         )
         or 0
     )
-    tpm_used = int(
+    db_tpm_used = int(
         db.scalar(
             select(
                 func.coalesce(
@@ -95,6 +103,37 @@ def get_usage_quota(
         )
     )
 
+    total_assistant = int(
+        db.scalar(
+            select(func.count(Message.id))
+            .join(Conversation, Message.conversation_id == Conversation.id)
+            .where(
+                Conversation.user_id == user_id,
+                Message.role == "assistant",
+            )
+        )
+        or 0
+    )
+    cached_assistant = int(
+        db.scalar(
+            select(func.count(Message.id))
+            .join(Conversation, Message.conversation_id == Conversation.id)
+            .where(
+                Conversation.user_id == user_id,
+                Message.role == "assistant",
+                Message.cached.is_(True),
+            )
+        )
+        or 0
+    )
+    cache_hit_rate = (
+        round(cached_assistant / total_assistant, 4) if total_assistant > 0 else 0.0
+    )
+
+    limiter_rpm, limiter_tpm = limiter.snapshot()
+    rpm_used = max(db_rpm_used, limiter_rpm)
+    tpm_used = max(db_tpm_used, limiter_tpm)
+
     return QuotaSnapshotOut(
         model=settings.GEMINI_MODEL,
         tier="Free Tier",
@@ -104,6 +143,6 @@ def get_usage_quota(
         rpd_limit=settings.GEMINI_FREE_RPD_LIMIT,
         tpm_used=tpm_used,
         tpm_limit=settings.GEMINI_FREE_TPM_LIMIT,
-        cache_hit_rate=0.0,
+        cache_hit_rate=cache_hit_rate,
         last_429_at=last_429,
     )
