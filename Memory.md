@@ -21,10 +21,11 @@
 - [x] Step 0 (`phase2/env-bringup`, PR #4 `dfe5e22`): Initialized Alembic (`backend/alembic.ini`, `backend/alembic/env.py`), generated & applied initial schema (`1a02dde1e998`, all 8 tables), verified live `uvicorn` `/api/v1/health` (`db: connected`, `gemini_configured: true`), added `test_health_live.py`, `13/13` pytest passing.
 - [x] Phase 2 T1 (`phase2/upload-validation`, PR #5 `9548276`): Tightened `StorageService.validate_and_store_pdf` (`.pdf`, `application/pdf`, `%PDF-`, `<=25 MB`, `0`-byte `PDF_EMPTY`, SHA-256, server UUID path) and `POST /workspaces/{wid}/documents` (`status="pending"`, `<50` limit, `202 {uploaded, rejected}`); `15/15` pytest passing.
 - [x] Phase 2 T2 (`phase2/ingestion-pipeline`, PR #6 `80bb7ba`): Implemented `ChunkingService` (900/120 + canonical metadata), `EmbeddingService` (`all-MiniLM-L6-v2` 384-d batch 32), `ingestion_service.process_document_ingestion` via FastAPI `BackgroundTasks` (`pending -> extracting -> indexing -> ready | low_quality_warning | failed`), and strict canonical metadata enforcement in `VectorService`; `22/22` pytest passing (including `POC-5` isolation + negative PDF fixtures).
-- [x] Phase 2 T3 (`phase2/document-actions`): Restricted `PATCH /documents/{did}` `is_selected` to `ready`/`low_quality_warning` docs, added `get_current_user_id_stream` supporting `Bearer` or `?access_token=` on `GET /documents/{did}/file`, derived rich `DocumentPageContent` titles/paragraphs, and verified 403/404 isolation + 0 residual ChromaDB vectors after `DELETE`; `23/23` pytest passing.
+- [x] Phase 2 T3 (`phase2/document-actions`, PR #7 `7a1a033`): Restricted `PATCH /documents/{did}` `is_selected` to `ready`/`low_quality_warning` docs, added `get_current_user_id_stream` supporting `Bearer` or `?access_token=` on `GET /documents/{did}/file`, derived rich `DocumentPageContent` titles/paragraphs, and verified 403/404 isolation + 0 residual ChromaDB vectors after `DELETE`; `23/23` pytest passing.
+- [x] Phase 2 T4 (`phase2/workspace-customization`): Added `icon`, `is_featured`, `is_archived`, `publisher`, `cover_variant`, `linked_workspace_id` to `Workspace` + Alembic migration `e8b21f9d3f06`, extended `PATCH /workspaces/{wid}`, validated MIME + magic bytes on `POST /cover`, enabled `?access_token=` / `?artifact_id=` on `GET /workspaces/{wid}/media`, and verified `doc_count`/`max_docs` + 403 isolation; `24/24` pytest passing.
 
 ## In progress
-- [ ] Phase 2 tasks T4–T5 (`workspace-customization` -> `poc-formal-runs`) followed by Phase 3 (`T6–T12`).
+- [ ] Phase 2 T5 (`poc-formal-runs`) followed by Phase 3 (`T6–T12`).
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).

@@ -102,7 +102,16 @@ class StorageService:
         self,
         workspace_id: uuid.UUID,
         payload: bytes,
+        content_type: str | None = None,
     ) -> tuple[Path, str]:
+        if content_type is not None:
+            normalized_mime = content_type.split(";")[0].strip().lower()
+            if normalized_mime not in ("image/png", "image/jpeg", "image/jpg", "image/webp"):
+                raise AppError(
+                    code="UNSUPPORTED_FILE_TYPE",
+                    message="Cover image MIME type must be PNG, JPEG, or WebP.",
+                    status_code=400,
+                )
         if len(payload) == 0 or len(payload) > self.settings.MAX_COVER_IMAGE_BYTES:
             raise AppError(
                 code="FILE_TOO_LARGE",
@@ -126,6 +135,14 @@ class StorageService:
         dest = ws_media_dir / f"cover_{uuid.uuid4().hex[:12]}{ext}"
         dest.write_bytes(payload)
         return dest, detected_mime
+
+    def delete_workspace_cover(self, workspace_id: uuid.UUID) -> None:
+        ws_media_dir = self._safe_resolve(self.media_dir, Path(str(workspace_id)))
+        if not ws_media_dir.exists():
+            return
+        for old in ws_media_dir.glob("cover_*"):
+            if old.is_file():
+                old.unlink(missing_ok=True)
 
     def find_workspace_cover(self, workspace_id: uuid.UUID) -> tuple[Path, str] | None:
         ws_media_dir = self._safe_resolve(self.media_dir, Path(str(workspace_id)))

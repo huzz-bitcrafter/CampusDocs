@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import shutil
 import uuid
 
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.core.security import get_current_user_id
+from app.core.security import get_current_user_id, get_current_user_id_stream
 from app.db.models import Document, MediaArtifact, Workspace
 from app.db.session import get_db
 from app.schemas.workspace import (
@@ -52,6 +53,12 @@ def _workspace_to_out(ws: Workspace, doc_count: int) -> WorkspaceOut:
         description=ws.description,
         doc_count=doc_count,
         max_docs=ws.max_docs,
+        icon=ws.icon,
+        is_featured=ws.is_featured,
+        is_archived=ws.is_archived,
+        publisher=ws.publisher,
+        cover_variant=ws.cover_variant,
+        linked_workspace_id=ws.linked_workspace_id,
         cover_image_url=ws.cover_image_url,
         use_custom_summary=ws.use_custom_summary,
         custom_summary=ws.custom_summary,
@@ -93,6 +100,7 @@ def create_workspace(
         name=payload.name.strip(),
         subject_code=payload.subject_code.strip().upper(),
         description=payload.description.strip(),
+        icon=payload.icon,
     )
     db.add(ws)
     db.commit()
@@ -106,6 +114,7 @@ def update_workspace(
     payload: WorkspaceUpdate,
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> WorkspaceOut:
     ws = require_owned_workspace(wid, user_id, db)
     data = payload.model_dump(exclude_unset=True)
@@ -114,8 +123,12 @@ def update_workspace(
             setattr(ws, field, value.strip())
         elif field == "subject_code" and value is not None:
             setattr(ws, field, value.strip().upper())
+        elif field == "description" and value is not None:
+            setattr(ws, field, value.strip())
         else:
             setattr(ws, field, value)
+    if "cover_image_url" in data and data["cover_image_url"] is None:
+        StorageService(settings).delete_workspace_cover(ws.id)
     db.add(ws)
     db.commit()
     db.refresh(ws)
@@ -155,7 +168,9 @@ async def upload_workspace_cover(
 ) -> CoverUploadResponse:
     ws = require_owned_workspace(wid, user_id, db)
     payload = await file.read()
-    StorageService(settings).validate_and_store_cover(ws.id, payload)
+    StorageService(settings).validate_and_store_cover(
+        ws.id, payload, content_type=file.content_type
+    )
     cover_url = f"{settings.API_V1_PREFIX}/workspaces/{ws.id}/media?asset=cover"
     ws.cover_image_url = cover_url
     db.add(ws)
@@ -167,14 +182,15 @@ async def upload_workspace_cover(
 def get_workspace_media(
     wid: uuid.UUID,
     asset: str | None = Query(default=None),
-    user_id: uuid.UUID = Depends(get_current_user_id),
+    artifact_id: uuid.UUID | None = Query(default=None),
+    user_id: uuid.UUID = Depends(get_current_user_id_stream),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> list[MediaArtifactOut] | FileResponse:
     ws = require_owned_workspace(wid, user_id, db)
     if asset == "cover":
         found = StorageService(settings).find_workspace_cover(ws.id)
-        if found is None:
+        if found is None or ws.cover_image_url is None:
             raise AppError(
                 code="MEDIA_NOT_FOUND",
                 message="No custom cover image found for this workspace.",
@@ -182,6 +198,23 @@ def get_workspace_media(
             )
         cover_path, mime = found
         return FileResponse(path=cover_path, media_type=mime)
+
+    if artifact_id is not None:
+        art = db.get(MediaArtifact, artifact_id)
+        if art is None or art.workspace_id != ws.id or not art.file_path:
+            raise AppError(
+                code="MEDIA_NOT_FOUND",
+                message="Media artifact file not found.",
+                status_code=404,
+            )
+        art_path = Path(art.file_path)
+        if not art_path.exists():
+            raise AppError(
+                code="MEDIA_NOT_FOUND",
+                message="Stored media file is missing on disk.",
+                status_code=404,
+            )
+        return FileResponse(path=art_path, media_type="video/mp4", filename=art_path.name)
 
     artifacts = db.scalars(
         select(MediaArtifact)
