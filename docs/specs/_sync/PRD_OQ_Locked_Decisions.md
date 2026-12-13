@@ -8,12 +8,12 @@
 
 | Role | Model ID | Env var (backend `.env`) |
 | :--- | :--- | :--- |
-| **Primary** — grounded RAG answers, quick-action `Explain/Summarise/Key Points` | `gemini-2.5-flash` | `GEMINI_MODEL=gemini-2.5-flash` |
-| **Automatic fallback** — takes over on `429 RESOURCE_EXHAUSTED` / `503` after backoff, and serves auxiliary generation (Audio Overview script drafts, storyboard JSON) | `gemini-2.5-flash-lite` | `GEMINI_FALLBACK_MODEL=gemini-2.5-flash-lite` |
+| **Primary** — grounded RAG answers, quick-action `Explain/Summarise/Key Points` | `gemini-3.5-flash-lite` *(re-pinned 2026-12-14)* | `GEMINI_MODEL=gemini-3.5-flash-lite` |
+| **Automatic fallback** — takes over on `429 RESOURCE_EXHAUSTED` / `503` after backoff, and serves auxiliary generation (Audio Overview script drafts, storyboard JSON) | `gemini-3.1-flash-lite` *(re-pinned 2026-12-14)* | `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite` |
 
 **Why this split:**
-1. `gemini-2.5-flash` gives the best citation-marker discipline and grounded-answer quality for the `POC-4` gate (20/20 audited answers target), at acceptable free-tier cost because responses are cached and context is capped (`top_k=5`, ≤4 turns — `Architecture.md §5`).
-2. `gemini-2.5-flash-lite` has the higher RPM/RPD headroom of the two, so it absorbs burst traffic and non-answer workloads without stalling demos.
+1. `gemini-3.5-flash-lite` *(re-pinned 2026-12-14 after legacy 2.5 Flash returned live `404 NOT_FOUND` on new keys)* gives clean citation-marker discipline and grounded-answer quality for the `POC-4` gate (20/20 audited answers target), at acceptable free-tier cost because responses are cached and context is capped (`top_k=5`, ≤4 turns — `Architecture.md §5`).
+2. `gemini-3.1-flash-lite` *(fallback model re-pin 2026-12-14)* absorbs `429`/`503` bursts and non-answer workloads without stalling demos.
 3. **Evidence (checked 11 Dec 2026):** the official [AI Studio rate-limits page](https://aistudio.google.com/docs/rate-limits) no longer publishes a static free-tier RPM/RPD table — it directs developers to "View your active rate limits in AI Studio". Third-party trackers report the free tier as of mid-2026: **Flash ≈ 15 RPM / 1,500 RPD** and **Flash-Lite ≈ 30 RPM** still free after the Pro free tier ended April 2026 ([usagebox, May 2026](https://usagebox.com/articles/gemini-pro-free-tier-killed-april-2026)). These numbers drift, which is exactly why the model IDs are env vars — verify live limits in AI Studio during `POC-4` (the PRD's own end-of-W1 decision gate) and record the observed RPM/RPD in `docs/poc/poc1-4_observations.md`.
 4. A Gemini **3 Flash** family now exists in Google's tier tables; do **not** adopt it in W1 (fresh API shapes + unverified free-tier terms). If the mentor approves later, re-pin via `GEMINI_MODEL` — no code change.
 5. Every call logs `gemini_model` to `api_usage_logs`, so fallback switches are visible in quota telemetry (`GET /usage/quota` already returns `model`).
@@ -62,7 +62,7 @@ This resolves AC-1.1's "valid JWT or HTTP-only session token" to **JWT Bearer** 
 ## Paste-ready PRD §10 resolution (replace items 2, 3, 4)
 
 ```markdown
-2. **~~Exact Gemini Free-Tier Model Identifier~~ — RESOLVED (11 Dec 2026):** Primary `gemini-2.5-flash` (`GEMINI_MODEL`); automatic fallback `gemini-2.5-flash-lite` on `429`/`503` after backoff and for auxiliary generation (`GEMINI_FALLBACK_MODEL`). Live free-tier limits verified in AI Studio during `POC-4` and logged in `docs/poc/poc1-4_observations.md`; model IDs are env vars so a re-pin (e.g., to a Gemini 3 Flash model, with mentor approval) requires no code change.
+2. **~~Exact Gemini Free-Tier Model Identifier~~ — RESOLVED (11 Dec 2026; re-pinned 14 Dec 2026):** Primary `gemini-3.5-flash-lite` (`GEMINI_MODEL`); automatic fallback `gemini-3.1-flash-lite` on `429`/`503` after backoff and for auxiliary generation (`GEMINI_FALLBACK_MODEL`). Live calls in T12 verified `3/3` grounded answers after legacy 2.5 Flash returned `404 NOT_FOUND`; model IDs remain env vars so a future re-pin requires no code change.
 3. **~~Server-Side TTS Engine for Explainer Video MP4 (POC-8)~~ — RESOLVED (11 Dec 2026):** `piper` (offline, keyless, CPU) is the locked narration engine (`TTS_PROVIDER=piper`), emitting per-slide 22.05 kHz mono WAVs that FFmpeg muxes into the MP4. `edge-tts` remains an optional quality swap via the same env var; `pyttsx3`/`gTTS` rejected. Browser `SpeechSynthesis` stays the POC-7/live playback path.
 4. **~~Auth Transport Choice~~ — RESOLVED (11 Dec 2026):** JWT Bearer (HS256, `PyJWT` + `passlib[bcrypt]`). `POST /auth/register|login` return `{user, access_token, refresh_token}`; access 60 min, refresh 7 days with rotation via `POST /auth/refresh`; all protected routes use `Authorization: Bearer <token>` matching the shipped frontend client. Cookie sessions rejected (cross-origin Vercel↔backend overhead).
 ```

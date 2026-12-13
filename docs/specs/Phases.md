@@ -174,7 +174,7 @@
 
 ## Key decisions with dates
 - **2026-12-01:** Adopted strictly Gemini API (free tier) as sole LLM provider (`Rules.md`).
-- **2026-12-11:** Locked OQ#2 (`gemini-2.5-flash` primary / `gemini-2.5-flash-lite` fallback), OQ#3 (server TTS = `piper`), and OQ#4 (`JWT Bearer` HS256); chunking target `900`/`120`, embeddings `all-MiniLM-L6-v2`.
+- **2026-12-11 (re-pinned 2026-12-14):** Locked OQ#2 (`gemini-3.5-flash-lite` primary / `gemini-3.1-flash-lite` fallback after live API 404s on the legacy 2.5 Flash series), OQ#3 (server TTS = `piper`), and OQ#4 (`JWT Bearer` HS256); chunking target `900`/`120`, embeddings `all-MiniLM-L6-v2`.
 
 ## Next up
 1. Next concrete task + owner

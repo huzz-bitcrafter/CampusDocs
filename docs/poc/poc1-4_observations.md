@@ -52,7 +52,7 @@
 ## 3. Preliminary Chunking Decision & Engineering Notes
 
 - **Selected Default:** Keep **`900` chars / `120` overlap** as the Phase 1–3 baseline (`33%` fewer chunks and `34%` faster CPU indexing on standard laptop hardware than `600/100`), while noting that dense table/specification queries achieved higher top cosine scores under `600/100` — re-evaluate against real student syllabus/regulation PDFs during formal Week 4 `POC-3`/`POC-6` calibration.
-- **Model IDs:** `GEMINI_MODEL=gemini-2.5-flash`, `GEMINI_FALLBACK_MODEL=gemini-2.5-flash-lite`, `EMBEDDING_MODEL=all-MiniLM-L6-v2`.
+- **Model IDs:** `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite` *(re-pinned 2026-12-14 from legacy 2.5 Flash after live 404s)*, `EMBEDDING_MODEL=all-MiniLM-L6-v2`.
 - **Observed Windows Gotchas:**
   1. `pymupdf==2.2` emits a `FutureWarning` when importing `fitz`; always use `import pymupdf`.
   2. `huggingface-hub==2.7.0` `hf-xet` CAS endpoint timed out on initial download; setting `HF_HUB_DISABLE_XET=1` forces reliable standard HTTPS download into `HF_HOME` (`D:\cache\huggingface`).

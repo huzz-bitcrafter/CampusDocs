@@ -39,8 +39,8 @@ Record each file's `sha256` + page count in `docs/poc/poc1-4_observations.md` (t
 
 ```bash
 GEMINI_API_KEY=<key>
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_FALLBACK_MODEL=gemini-2.5-flash-lite
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
 ```
 
 ## 3. Gold Query Bank — `tests/fixtures/gold_queries.json`
@@ -69,7 +69,7 @@ Phase 1 W1 verification: run the POC-1→POC-4 walking skeleton end-to-end and r
 
 SETUP
 1. Confirm tests/fixtures/pdf/ has all 7 fixtures (4 real + scan_no_text.pdf, encrypted_sample.pdf, blank_1page.pdf) and tests/fixtures/gold_queries.json (Q1–Q12, expected pages filled from the real PDFs).
-2. Confirm .env has GEMINI_API_KEY, GEMINI_MODEL=gemini-2.5-flash, GEMINI_FALLBACK_MODEL=gemini-2.5-flash-lite (never print the key).
+2. Confirm .env has GEMINI_API_KEY, GEMINI_MODEL=gemini-3.5-flash-lite, GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite (never print the key).
 
 RUN
 3. Implement/execute scripts/extract_pdf.py per Guide §9 / Phases.md Phase 1: PyMuPDF page-wise JSON {page_number, text} → clean → chunk (default 900 chars / 120 overlap; ALSO run a 600/100 variant) → Sentence Transformers all-MiniLM-L6-v2 (batch 32) → ChromaDB campusdocs_chunks with metadata {workspace_id, document_id, file_name, page_number, chunk_id, chunk_index, char_start, char_end} → two workspaces, each holding a subset of the real PDFs (isolation probe).
