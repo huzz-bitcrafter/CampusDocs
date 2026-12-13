@@ -38,6 +38,14 @@ def test_storage_rejects_non_pdf_and_bad_magic_bytes(test_settings: Settings) ->
         svc.validate_and_store_pdf(wid, did, "notes.docx", "application/msword", b"PK\x03\x04")
     assert ext_err.value.code == "UNSUPPORTED_FILE_TYPE"
 
+    with pytest.raises(AppError) as mime_err:
+        svc.validate_and_store_pdf(wid, did, "notes.pdf", "text/plain", b"%PDF-1.7\n")
+    assert mime_err.value.code == "UNSUPPORTED_FILE_TYPE"
+
+    with pytest.raises(AppError) as octet_err:
+        svc.validate_and_store_pdf(wid, did, "notes.pdf", "application/octet-stream", b"%PDF-1.7\n")
+    assert octet_err.value.code == "UNSUPPORTED_FILE_TYPE"
+
     with pytest.raises(AppError) as magic_err:
         svc.validate_and_store_pdf(wid, did, "fake.pdf", "application/pdf", b"NOT_A_PDF")
     assert magic_err.value.code == "UNSUPPORTED_FILE_TYPE"
@@ -45,6 +53,21 @@ def test_storage_rejects_non_pdf_and_bad_magic_bytes(test_settings: Settings) ->
     with pytest.raises(AppError) as empty_err:
         svc.validate_and_store_pdf(wid, did, "empty.pdf", "application/pdf", b"")
     assert empty_err.value.code == "PDF_EMPTY"
+
+    oversized_pdf = b"%PDF-1.4\n" + (b"0" * test_settings.MAX_PDF_BYTES)
+    with pytest.raises(AppError) as size_err:
+        svc.validate_and_store_pdf(wid, did, "huge.pdf", "application/pdf", oversized_pdf)
+    assert size_err.value.code == "FILE_TOO_LARGE"
+    assert size_err.value.status_code == 413
+
+    valid_bytes = _make_text_pdf_bytes("Valid PDF stored via UUID path.")
+    stored_path, sha256 = svc.validate_and_store_pdf(
+        wid, did, "../../evil_name.pdf", "application/pdf", valid_bytes
+    )
+    assert stored_path.exists()
+    assert stored_path.name == f"{did}.pdf"
+    assert stored_path.parent.name == str(wid)
+    assert len(sha256) == 64
 
 
 def test_storage_validates_cover_image_magic_bytes_and_size(test_settings: Settings) -> None:

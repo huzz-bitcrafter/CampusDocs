@@ -18,10 +18,11 @@
 - [x] Repo Publication (2026-12-13): Created private GitHub repo `https://github.com/huzz-bitcrafter/CampusDocs` (`PRIVATE`), pushed `main` (`ae72dac`), `phase1/walking-skeleton` (`69df27d`), `phase2/backend-scaffold` (`516fe6c`), and `docs/repo-publication` (`b4def7a`).
 - [x] Placed publication docs & spec rules (`docs/repo-publication` `b4def7a` -> merged into `main` via PR #1 `https://github.com/huzz-bitcrafter/CampusDocs/pull/1`, merge SHA `e3111cb`): replaced root `README.md` (with `http://localhost:5173` port fix), placed `docs/operations/CampusDocs_Backend_Operations_Guide.md` and `docs/operations/CampusDocs_Verification_Report.md`, and added `Rules.md §5.1` solo-mode & `ae72dac` baseline notes (Contradictions C3 & C4).
 - [x] Configured `main` solo-mode branch protection via GitHub API (`required_approving_review_count: 0`, `enforce_admins: false`, `allow_force_pushes: false`, `allow_deletions: false`).
-- [x] Step 0 (`phase2/env-bringup`): Initialized Alembic (`backend/alembic.ini`, `backend/alembic/env.py`), generated & applied initial schema (`1a02dde1e998`, all 8 tables), verified live `uvicorn` `/api/v1/health` (`db: connected`, `gemini_configured: true`), added `test_health_live.py`, `13/13` pytest passing.
+- [x] Step 0 (`phase2/env-bringup`, PR #4 `dfe5e22`): Initialized Alembic (`backend/alembic.ini`, `backend/alembic/env.py`), generated & applied initial schema (`1a02dde1e998`, all 8 tables), verified live `uvicorn` `/api/v1/health` (`db: connected`, `gemini_configured: true`), added `test_health_live.py`, `13/13` pytest passing.
+- [x] Phase 2 T1 (`phase2/upload-validation`): Tightened `StorageService.validate_and_store_pdf` (`.pdf`, `application/pdf`, `%PDF-`, `<=25 MB`, `0`-byte `PDF_EMPTY`, SHA-256, server UUID path) and `POST /workspaces/{wid}/documents` (`status="pending"`, `<50` limit, `202 {uploaded, rejected}`); `15/15` pytest passing.
 
 ## In progress
-- [ ] Phase 2 tasks T1–T5 (`upload-validation` -> `ingestion-pipeline` -> `document-actions` -> `workspace-customization` -> `poc-formal-runs`) followed by Phase 3 (`T6–T12`).
+- [ ] Phase 2 tasks T2–T5 (`ingestion-pipeline` -> `document-actions` -> `workspace-customization` -> `poc-formal-runs`) followed by Phase 3 (`T6–T12`).
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).

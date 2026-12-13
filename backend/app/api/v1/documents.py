@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
@@ -25,7 +24,6 @@ from app.schemas.document import (
     UploadRejectionOut,
     UploadResponseOut,
 )
-from app.services.pdf_service import PdfService
 from app.services.storage_service import StorageService
 from app.services.vector_service import VectorService
 
@@ -81,12 +79,12 @@ async def upload_documents(
     )
 
     storage = StorageService(settings)
-    pdf_svc = PdfService()
     uploaded: list[DocumentOut] = []
     rejected: list[UploadRejectionOut] = []
 
     for upload in files:
-        filename = upload.filename or "untitled.pdf"
+        raw_name = (upload.filename or "untitled.pdf").replace("\\", "/")
+        filename = Path(raw_name).name or "untitled.pdf"
         if existing_count >= ws.max_docs:
             rejected.append(
                 UploadRejectionOut(
@@ -108,7 +106,6 @@ async def upload_documents(
                 content_type=upload.content_type,
                 payload=raw_bytes,
             )
-            extraction = pdf_svc.extract_pages(stored_path, filename)
         except AppError as exc:
             if stored_path is not None:
                 storage.delete_file(stored_path)
@@ -128,24 +125,14 @@ async def upload_documents(
             stored_path=str(stored_path),
             sha256_hash=sha256_hash,
             file_size_bytes=len(raw_bytes),
-            page_count=extraction.page_count,
-            status=extraction.status,
-            indexing_progress=100,
-            is_selected=True,
+            page_count=0,
+            status="pending",
+            indexing_progress=0,
+            is_selected=False,
             chunk_count=0,
-            indexed_at=datetime.now(timezone.utc),
+            indexed_at=None,
         )
         db.add(doc)
-        for p in extraction.pages:
-            db.add(
-                DocumentPage(
-                    document_id=doc.id,
-                    page_number=p.page_number,
-                    raw_char_count=p.raw_char_count,
-                    cleaned_text=p.cleaned_text,
-                    quality_flag=p.quality_flag,
-                )
-            )
         db.commit()
         db.refresh(doc)
         uploaded.append(DocumentOut.model_validate(doc))
