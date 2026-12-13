@@ -192,8 +192,8 @@ def test_rag_service_threshold_boundary_and_selected_context(
     assert refusal.best_similarity < test_settings.MIN_SIMILARITY_THRESHOLD
     assert len(transport_calls) == 0
 
-    # 2. At/above MIN_SIMILARITY_THRESHOLD (0.26 >= 0.25) with selected_context quick action -> calls Gemini + strips [9]
-    ok_x = 0.26
+    # 2. At/above MIN_SIMILARITY_THRESHOLD (0.29 >= 0.28) with selected_context quick action -> calls Gemini + strips [9]
+    ok_x = 0.29
     ok_y = (1.0 - ok_x**2) ** 0.5
     rag_ok = RagService(
         settings=test_settings,
