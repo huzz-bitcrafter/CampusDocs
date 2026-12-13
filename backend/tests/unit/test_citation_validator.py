@@ -175,7 +175,7 @@ def test_rag_service_threshold_boundary_and_selected_context(
         transport=stub_transport,
     )
 
-    # 1. Below MIN_SIMILARITY_THRESHOLD (0.25): query vector yields cosine ~0.1957 (< 0.25) -> bypasses Gemini!
+    # 1. Below MIN_SIMILARITY_THRESHOLD (0.28): query vector yields cosine ~0.1957 (< 0.28) -> bypasses Gemini!
     # cos(theta) = 0.1957 -> [0.1957, sqrt(1 - 0.1957^2), 0, ...]
     low_x = 0.1957
     low_y = (1.0 - low_x**2) ** 0.5

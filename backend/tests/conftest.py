@@ -31,6 +31,7 @@ from app.main import create_app  # noqa: E402
 def test_settings(tmp_path: Path) -> Settings:
     db_file = tmp_path / "campusdocs_test.db"
     return Settings(
+        _env_file=None,
         DATABASE_URL=f"sqlite:///{db_file.as_posix()}",
         JWT_SECRET_KEY="unit-test-jwt-secret-key-must-be-at-least-48-chars-long",
         GEMINI_API_KEY="unit-test-dummy-gemini-key",

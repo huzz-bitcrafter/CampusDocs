@@ -157,7 +157,7 @@ def test_backoff_3_retries_honors_retry_after_and_logs_429(
 
     # 1 initial + 3 retries = 4 attempts; delays: max(1.1, 3.0), 2.1, 4.1
     assert len(models_called) == 4
-    assert all(m == "gemini-2.5-flash" for m in models_called)
+    assert all(m == "gemini-3.5-flash-lite" for m in models_called)
     assert sleeps[0] == pytest.approx(3.0)
     assert sleeps[1] == pytest.approx(2.1)
     assert sleeps[2] == pytest.approx(4.1)
@@ -166,7 +166,7 @@ def test_backoff_3_retries_honors_retry_after_and_logs_429(
     assert len(logs) == 4
     assert logs[0].status_code == 429
     assert logs[1].status_code == 503
-    assert all(log.gemini_model == "gemini-2.5-flash" for log in logs)
+    assert all(log.gemini_model == "gemini-3.5-flash-lite" for log in logs)
 
 
 def test_cache_hit_skips_transport_and_success_records_usage_log(
@@ -226,7 +226,7 @@ def test_cache_hit_skips_transport_and_success_records_usage_log(
         cache_key=cache_key,
     )
     assert res1.cached is False
-    assert res1.model_name == "gemini-2.5-flash"
+    assert res1.model_name == "gemini-3.5-flash-lite"
     assert res1.prompt_tokens == 142
     assert res1.completion_tokens == 18
     assert transport_calls == 1

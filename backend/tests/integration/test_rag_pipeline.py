@@ -212,7 +212,7 @@ def test_conversations_crud_nested_rag_query_cache_oos_and_429(
         # Verify persisted DB telemetry & query_cache_key on assistant message
         db_asst = db_session.get(Message, uuid.UUID(a_msg["id"]))
         assert db_asst is not None
-        assert db_asst.model_name == "gemini-2.5-flash"
+        assert db_asst.model_name == "gemini-3.5-flash-lite"
         assert db_asst.prompt_tokens == 215
         assert db_asst.completion_tokens == 28
         assert db_asst.query_cache_key is not None

@@ -81,7 +81,7 @@ def test_quota_snapshot_reflects_usage_logs_limiter_and_cache_hit_rate(
                     user_id=user_id,
                     workspace_id=ws.id,
                     endpoint="/query",
-                    gemini_model="gemini-2.5-flash",
+                    gemini_model="gemini-3.5-flash-lite",
                     status_code=200,
                     prompt_tokens=300,
                     completion_tokens=60,
@@ -91,7 +91,7 @@ def test_quota_snapshot_reflects_usage_logs_limiter_and_cache_hit_rate(
                     user_id=user_id,
                     workspace_id=ws.id,
                     endpoint="/query",
-                    gemini_model="gemini-2.5-flash",
+                    gemini_model="gemini-3.5-flash-lite",
                     status_code=429,
                     prompt_tokens=150,
                     completion_tokens=0,
@@ -121,7 +121,7 @@ def test_quota_snapshot_reflects_usage_logs_limiter_and_cache_hit_rate(
             "cache_hit_rate",
             "last_429_at",
         }
-        assert body["model"] == "gemini-2.5-flash"
+        assert body["model"] == "gemini-3.5-flash-lite"
         assert body["tier"] == "Free Tier"
         assert body["rpm_used"] == 3
         assert body["rpd_used"] == 2
