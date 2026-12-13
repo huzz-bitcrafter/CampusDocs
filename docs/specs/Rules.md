@@ -107,6 +107,8 @@ Only install or import packages aligned with [Architecture.md §4](./Architectur
    - POC experiments: `poc/poc-<N>-<kebab-desc>`
    - Documentation: `docs/<kebab-desc>`
    - Never push direct commits to `main`; use Pull Requests reviewed by at least one teammate *(Guide §4)*.
+   > Solo-mode exception: this is currently a single-developer project. Branch protection requires pull requests but 0 approvals; the repo owner may merge their own PRs. Restore the ≥1-teammate requirement when teammates join.
+   > The one-time repository baseline commit on main (ae72dac) is accepted as initialization; all subsequent work follows the branch rules in this section.
 2. **Commit message format (Conventional Commits):**
    - `<type>(<scope>): <imperative summary>`
    - Allowed types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `poc`.
