@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.workspaces import require_owned_workspace
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.core.security import get_current_user_id
+from app.core.security import get_current_user_id, get_current_user_id_stream
 from app.db.models import Document, DocumentPage
 from app.db.session import get_db
 from app.schemas.document import (
@@ -153,6 +153,13 @@ def toggle_document_selection(
     db: Session = Depends(get_db),
 ) -> DocumentOut:
     doc = _require_workspace_document(wid, did, user_id, db)
+    if doc.status not in ("ready", "low_quality_warning"):
+        raise AppError(
+            code="DOCUMENT_NOT_READY",
+            message="Only ready or low-quality-warning documents can be selected as active sources.",
+            status_code=400,
+            details={"status": doc.status},
+        )
     doc.is_selected = payload.is_selected
     db.add(doc)
     db.commit()
@@ -164,7 +171,7 @@ def toggle_document_selection(
 def stream_document_pdf(
     wid: uuid.UUID,
     did: uuid.UUID,
-    user_id: uuid.UUID = Depends(get_current_user_id),
+    user_id: uuid.UUID = Depends(get_current_user_id_stream),
     db: Session = Depends(get_db),
 ) -> FileResponse:
     doc = _require_workspace_document(wid, did, user_id, db)
@@ -175,7 +182,20 @@ def stream_document_pdf(
             message="Stored PDF file is missing on disk.",
             status_code=404,
         )
-    return FileResponse(path=file_path, media_type="application/pdf", filename=doc.original_filename)
+    return FileResponse(
+        path=file_path,
+        media_type="application/pdf",
+        filename=doc.original_filename,
+        content_disposition_type="inline",
+    )
+
+
+def _derive_section_title(cleaned_text: str, page_number: int) -> str:
+    for line in cleaned_text.splitlines():
+        candidate = line.strip()
+        if candidate and len(candidate) <= 90 and not candidate.endswith("."):
+            return candidate
+    return f"Page {page_number}"
 
 
 @router.get("/{did}/pages/{page_number}", response_model=DocumentPageOut)
@@ -200,6 +220,8 @@ def get_document_page(
             status_code=404,
         )
     blocks = [b.strip() for b in page.cleaned_text.split("\n\n") if b.strip()]
+    if not blocks and page.cleaned_text.strip():
+        blocks = [page.cleaned_text.strip()]
     paragraphs = [
         DocumentParagraphOut(id=f"{doc.id}_p{page.page_number}_{idx}", text=blk)
         for idx, blk in enumerate(blocks)
@@ -209,7 +231,7 @@ def get_document_page(
         file_name=doc.original_filename,
         page_number=page.page_number,
         total_pages=doc.page_count,
-        section_title=f"Page {page.page_number}",
+        section_title=_derive_section_title(page.cleaned_text, page.page_number),
         course_header=f"{doc.original_filename} · Page {page.page_number} of {doc.page_count}",
         quality_flag="sparse" if page.quality_flag == "sparse" else "ok",
         cleaned_text=page.cleaned_text,

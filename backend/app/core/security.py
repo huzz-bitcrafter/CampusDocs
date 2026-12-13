@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from passlib.context import CryptContext
 
@@ -91,6 +91,18 @@ def decode_token(
     return payload
 
 
+def _user_uuid_from_token(token: str, settings: Settings) -> uuid.UUID:
+    payload = decode_token(token, expected_type="access", settings=settings)
+    try:
+        return uuid.UUID(str(payload["sub"]))
+    except ValueError as exc:
+        raise AppError(
+            code="AUTH_UNAUTHORIZED",
+            message="Malformed subject in authentication token.",
+            status_code=401,
+        ) from exc
+
+
 def get_current_user_id(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     settings: Settings = Depends(get_settings),
@@ -102,12 +114,21 @@ def get_current_user_id(
             message="Authentication credentials were not provided.",
             status_code=401,
         )
-    payload = decode_token(credentials.credentials, expected_type="access", settings=settings)
-    try:
-        return uuid.UUID(str(payload["sub"]))
-    except ValueError as exc:
-        raise AppError(
-            code="AUTH_UNAUTHORIZED",
-            message="Malformed subject in authentication token.",
-            status_code=401,
-        ) from exc
+    return _user_uuid_from_token(credentials.credentials, settings)
+
+
+def get_current_user_id_stream(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    access_token: str | None = Query(default=None),
+    settings: Settings = Depends(get_settings),
+) -> uuid.UUID:
+    """FastAPI dependency accepting Bearer header OR ?access_token=<jwt> for browser streams."""
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        return _user_uuid_from_token(credentials.credentials, settings)
+    if access_token and access_token.strip():
+        return _user_uuid_from_token(access_token.strip(), settings)
+    raise AppError(
+        code="AUTH_UNAUTHORIZED",
+        message="Authentication credentials were not provided.",
+        status_code=401,
+    )
