@@ -1,4 +1,4 @@
-"""ChromaDB wrapper enforcing mandatory workspace_id isolation (Rules.md §3.2 / POC-5)."""
+"""ChromaDB wrapper enforcing mandatory workspace_id and active-source isolation (Rules.md §3.2 / POC-5)."""
 
 from __future__ import annotations
 
@@ -7,9 +7,15 @@ from pathlib import Path
 from typing import Any
 
 import chromadb
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.db.models import Document
 
 COLLECTION_NAME = "campusdocs_chunks"
-
+ACTIVE_DOCUMENT_STATUSES: tuple[str, ...] = ("ready", "low_quality_warning")
+DEFAULT_TOP_K = 5
 
 REQUIRED_CHUNK_METADATA_KEYS = frozenset(
     {
@@ -23,6 +29,27 @@ REQUIRED_CHUNK_METADATA_KEYS = frozenset(
         "char_end",
     }
 )
+
+
+def get_active_document_ids(db: Session, workspace_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return active (ready/low_quality_warning and is_selected) document IDs for a workspace."""
+    rows = db.scalars(
+        select(Document.id).where(
+            Document.workspace_id == workspace_id,
+            Document.status.in_(ACTIVE_DOCUMENT_STATUSES),
+            Document.is_selected.is_(True),
+        )
+    ).all()
+    if not rows:
+        raise AppError(
+            code="NO_ACTIVE_SOURCES",
+            message=(
+                "No active PDF sources are selected in this workspace. "
+                "Select at least one indexed PDF to run a grounded query."
+            ),
+            status_code=400,
+        )
+    return list(rows)
 
 
 class VectorService:
@@ -64,13 +91,49 @@ class VectorService:
         workspace_id: uuid.UUID | str,
         active_document_ids: list[uuid.UUID | str],
         query_embedding: list[float],
-        top_k: int = 5,
+        top_k: int = DEFAULT_TOP_K,
     ) -> list[dict[str, Any]]:
         """Execute ChromaDB similarity search strictly scoped to workspace_id + active docs."""
-        if not active_document_ids:
+        ws_raw = str(workspace_id or "").strip()
+        try:
+            ws_str = str(uuid.UUID(ws_raw))
+        except ValueError as exc:
+            raise AppError(
+                code="WORKSPACE_FORBIDDEN",
+                message="A valid workspace_id is required for vector retrieval.",
+                status_code=403,
+            ) from exc
+
+        doc_strs: list[str] = []
+        for d in active_document_ids:
+            d_raw = str(d or "").strip()
+            if not d_raw:
+                continue
+            try:
+                doc_strs.append(str(uuid.UUID(d_raw)))
+            except ValueError as exc:
+                raise AppError(
+                    code="WORKSPACE_FORBIDDEN",
+                    message="Invalid document_id supplied for vector retrieval.",
+                    status_code=403,
+                ) from exc
+
+        if not doc_strs:
+            raise AppError(
+                code="NO_ACTIVE_SOURCES",
+                message=(
+                    "No active PDF sources are selected in this workspace. "
+                    "Select at least one indexed PDF to run a grounded query."
+                ),
+                status_code=400,
+            )
+
+        if top_k <= 0:
+            raise ValueError("top_k must be positive.")
+
+        if self.collection.count() == 0:
             return []
-        ws_str = str(workspace_id)
-        doc_strs = [str(d) for d in active_document_ids]
+
         where_filter: dict[str, Any] = {
             "$and": [
                 {"workspace_id": ws_str},
@@ -86,11 +149,12 @@ class VectorService:
         docs = (res.get("documents") or [[]])[0]
         metas = (res.get("metadatas") or [[]])[0]
         dists = (res.get("distances") or [[]])[0]
+        allowed_docs = set(doc_strs)
         hits: list[dict[str, Any]] = []
         for text, meta, dist in zip(docs, metas, dists):
-            if meta.get("workspace_id") != ws_str:
+            if meta.get("workspace_id") != ws_str or meta.get("document_id") not in allowed_docs:
                 continue
-            similarity = max(0.0, min(1.0, 1.0 - float(dist)))
+            similarity = round(max(0.0, min(1.0, 1.0 - float(dist))), 4)
             hits.append(
                 {
                     "chunk_id": meta["chunk_id"],
@@ -98,11 +162,32 @@ class VectorService:
                     "document_id": meta["document_id"],
                     "file_name": meta["file_name"],
                     "page_number": int(meta["page_number"]),
+                    "chunk_index": int(meta.get("chunk_index", 0)),
+                    "char_start": int(meta.get("char_start", 0)),
+                    "char_end": int(meta.get("char_end", 0)),
                     "excerpt": text,
-                    "similarity": round(similarity, 4),
+                    "similarity": similarity,
+                    "score": similarity,
                 }
             )
         return hits
+
+    def query_workspace_active_docs(
+        self,
+        db: Session,
+        workspace_id: uuid.UUID,
+        query_embedding: list[float],
+        top_k: int = DEFAULT_TOP_K,
+    ) -> tuple[list[uuid.UUID], list[dict[str, Any]]]:
+        """Resolve active DB sources for workspace_id and run strictly scoped vector retrieval."""
+        active_ids = get_active_document_ids(db, workspace_id)
+        hits = self.query_workspace(
+            workspace_id=workspace_id,
+            active_document_ids=active_ids,
+            query_embedding=query_embedding,
+            top_k=top_k,
+        )
+        return active_ids, hits
 
     def delete_document_chunks(self, document_id: uuid.UUID | str) -> None:
         self.collection.delete(where={"document_id": str(document_id)})
