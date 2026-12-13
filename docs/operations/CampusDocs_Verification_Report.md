@@ -114,3 +114,13 @@ These are the inconsistencies the next Antigravity prompt resolves. **C1–C3 af
 - **Steps 1–7 of the kickoff plan: verified complete.** Nothing in the evidence contradicts the txt; every runnable claim was reproduced successfully in a clean environment.
 - **UI preservation: confirmed.** The AI Studio export matches the frozen component baseline, both theme palettes, and the typed API contract; the transfer was byte-identical per the local hash audit, and nothing in the export suggests post-transfer drift.
 - **Next actions:** (1) Manual Step **M1** — install the GitHub CLI and sign in; (2) send **Antigravity Prompt 1** (`CampusDocs_Antigravity_Prompt_1_Repo_And_README.md`) — the agent creates the private repo, places the README + guides, and pushes all branches; (3) Manual Step **M3** — populate `.env` with your Gemini key, database URL, and JWT secret; (4) send **Antigravity Prompt 2** (`CampusDocs_Antigravity_Prompt_2_Backend_Build.md`) for the backend build. The connected GitHub integration in this chat cannot create repositories (scope-limited), which is why repo creation is assigned to Antigravity running `gh` on your machine with your own login.
+
+---
+
+## 9. Addendum (2026-12-14, post–Prompt 2 execution)
+
+Antigravity executed the full backend build (PRs #4–#19 merged to `main` at `7e4d594`; 39 backend tests + 7 frontend tests green; live POC-3/5 and POC-4/6 recorded under `docs/poc/`). Every Phase 2/3 claim was accompanied by exact commands and outputs, and the report confirms the frozen-frontend rule held (`git diff --stat` shows only `ragLogic.test.ts` touched under `frontend/src`). One spec deviation emerged and is now managed:
+
+- **PRD §10 OQ #2 model re-pin:** live calls to `gemini-2.5-flash` and `gemini-2.5-flash-lite` returned `404 NOT_FOUND` for the project's API key, so runtime was re-pinned to `gemini-3.5-flash-lite` with fallback `gemini-3.1-flash-lite` (`GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL`). The "Gemini-only, free-tier, server-side key" rule (Rules.md §1.2, §3.1) is unaffected; the OQ #2 *decision process* stands, only the pinned model name changed.
+- **Propagation:** this README master (§Features, §Config table) and the Manual Steps (`M3.2`, new `M7`) have been updated to the new pin; the repo's `docs/specs/PRD.md` §10 OQ #2 is synced by Prompt 3 Task T0 (grep-and-replace with a dated note). Manual Step **M7** gives the 10-second local `.env` check.
+- **Status note:** the Features table in the README originally said "wiring in progress" — current at publication time; Phase 2+3 are now merged, and the README master has been updated accordingly. Re-copy it over the repo copy during Prompt 3 Step T0.

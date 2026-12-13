@@ -158,3 +158,22 @@ def test_workspace_customization_cover_media_and_doc_count(
         client.get(f"/api/v1/workspaces/{wid}/media?asset=cover", headers=headers_a).status_code
         == 404
     )
+
+    # Default icon rotation & cover URL access_token stripping on PATCH
+    second_ws = client.post(
+        "/api/v1/workspaces",
+        json={"name": "Operating Systems", "subject_code": "CS306", "description": "Kernel & memory"},
+        headers=headers_a,
+    )
+    assert second_ws.status_code == 201
+    assert second_ws.json()["icon"] == "satellite"
+
+    wid2 = second_ws.json()["id"]
+    hydrated_url = f"http://localhost:8000/api/v1/workspaces/{wid2}/media?asset=cover&access_token={token_a}"
+    normalized_patch = client.patch(
+        f"/api/v1/workspaces/{wid2}",
+        json={"cover_image_url": hydrated_url},
+        headers=headers_a,
+    )
+    assert normalized_patch.status_code == 200
+    assert normalized_patch.json()["cover_image_url"] == f"/api/v1/workspaces/{wid2}/media?asset=cover"

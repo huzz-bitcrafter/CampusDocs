@@ -6,7 +6,7 @@
 
 `React 19` · `TypeScript` · `Vite` · `FastAPI` · `PostgreSQL` · `ChromaDB` · `Gemini (free tier)` · `PyMuPDF`
 
-![Status](https://img.shields.io/badge/status-Phase%202%2F3%20in%20progress-1B57D0)
+![Status](https://img.shields.io/badge/status-Phase%204%20in%20progress-1B57D0)
 ![Frontend](https://img.shields.io/badge/frontend-frozen%20baseline-0E0E10)
 ![LLM](https://img.shields.io/badge/LLM-Gemini%20free%20tier%20only-8AB4F8)
 ![License](https://img.shields.io/badge/license-private%20academic%20project-282A2C)
@@ -25,11 +25,11 @@ Every engineering decision is pinned by the specification set in [`docs/specs/`]
 
 | Area | What it does | Status |
 |---|---|---|
-| **Workspaces** | Subject-isolated workspaces (per-user), rename/customize, cover images, custom summaries, cascade delete | Backend scaffolded, wiring in progress |
-| **PDF ingestion** | Upload `.pdf` ≤ 25 MB (magic-byte + MIME + size validation), page-preserving PyMuPDF extraction, header/footer cleaning, encrypted / empty / scanned-PDF rejection with clear error codes | Pipeline verified in POC-1; endpoint wiring in progress |
+| **Workspaces** | Subject-isolated workspaces (per-user), rename/customize, cover images, custom summaries, cascade delete | Live — Phase 2 merged (PRs #4–#9) |
+| **PDF ingestion** | Upload `.pdf` ≤ 25 MB (magic-byte + MIME + size validation), page-preserving PyMuPDF extraction, header/footer cleaning, encrypted / empty / scanned-PDF rejection with clear error codes | Live — background pipeline + status polling (PRs #5–#7) |
 | **RAG core** | Deterministic 900/120 chunking → `all-MiniLM-L6-v2` (384-d) → ChromaDB `campusdocs_chunks` → workspace-scoped top-5 retrieval | Verified in POC-2/3/5 |
-| **Grounded answers** | Gemini 2.5 Flash (free tier) with rate-limit handling, response caching, `CitationValidator`, and calibrated insufficient-evidence refusal | Verified in POC-4/6 skeletons; Phase 3 in progress |
-| **Chat** | Multi-conversation history per workspace, inline `[1]` citation chips with hover excerpts, click-to-jump PDF viewer | Frontend complete; backend Phase 3 |
+| **Grounded answers** | Gemini Flash (free tier, model pinned via `GEMINI_MODEL`) with rate-limit handling, response caching, `CitationValidator`, and calibrated insufficient-evidence refusal | Live — Phase 3 merged, verified in live POC-4/6 |
+| **Chat** | Multi-conversation history per workspace, inline `[1]` citation chips with hover excerpts, click-to-jump PDF viewer | Frontend complete; backend live (Phase 3 merged) |
 | **Voice & media** | Browser speech input/output, per-answer Audio Overviews, explainer-video studio (storyboard → slides → narration → MP4) | Frontend complete; backend Phase 5 |
 | **Mock ↔ Live** | `VITE_USE_MOCK_API` toggle runs the whole UI against a local mock adapter (zero backend) or the real FastAPI server | Complete |
 
@@ -81,8 +81,8 @@ CampusDocs/
 │   │   ├── core/                    # config (pydantic-settings) · security (JWT) · errors
 │   │   ├── db/                      # SQLAlchemy session + 8 ORM models
 │   │   ├── schemas/                 # Pydantic DTOs — mirror frontend/src/types
-│   │   ├── api/v1/                  # health · auth · workspaces · documents (chat/media: Phase 3+)
-│   │   └── services/                # storage · pdf · vector (chunking/embedding/llm/rag: Phase 3)
+│   │   ├── api/v1/                  # health · auth · workspaces · documents · chat · usage (media gen: Phase 5)
+│   │   └── services/                # storage · pdf · vector · llm · rag · citations (Phase 2/3, live)
 │   └── tests/                       # unit · integration · security (POC-5 isolation)
 ├── frontend/                        # frozen AI Studio baseline — no UI rewrites without sign-off
 │   ├── src/api/                     # client.ts (typed fetch + Bearer) · mockAdapter · mockData
@@ -90,7 +90,7 @@ CampusDocs/
 │   ├── src/pages/                   # AuthPage · WorkspacesHomePage · WorkspacePage · DocumentsManagerPage
 │   ├── src/hooks/                   # useVoiceInput · useAudioPlayer · useTheme · useDocumentPolling
 │   ├── src/types/                   # api.ts · workspace.ts — the frozen API contract
-│   └── src/utils/ragLogic.ts        # chunking/citation logic + tests
+│   └── src/utils/                   # ragLogic.ts — chunking/citation logic + tests
 ├── scripts/
 │   └── extract_pdf.py               # walking skeleton: POC-1 → POC-4 (+ POC-5/6 probes)
 ├── data/                            # gitignored runtime storage: uploads/ · chroma/ · media/
@@ -114,7 +114,7 @@ CampusDocs/
 | `GEMINI_API_KEY` | Google AI Studio API key | free tier; server-side only — never in `frontend/` |
 | `DATABASE_URL` | Postgres connection string | use the `postgresql+psycopg://` scheme |
 | `JWT_SECRET_KEY` | ≥ 48 random chars | generate with PowerShell/OpenSSL |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | locked in PRD §10 OQ #2 |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | re-pinned 2026-12-14 after live 404s; fallback `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite`; PRD §10 OQ #2 |
 | `CHROMA_PERSIST_DIR` / `STORAGE_DIR` | `data/chroma` / `data` | auto-created |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | dev origins |
 
@@ -134,7 +134,7 @@ uvicorn app.main:app --reload --port 8000
 ```powershell
 cd frontend
 npm install
-npm run dev                 # http://localhost:5173
+npm run dev                 # http://localhost:3000
 ```
 
 `VITE_USE_MOCK_API="true"` (the default in `frontend/.env.example`) previews the full UI with no backend; set `"false"` to hit the live FastAPI server.

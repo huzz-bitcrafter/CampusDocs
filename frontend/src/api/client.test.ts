@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+function createMemoryStorage() {
+  const store = new Map<string, string>();
+  return {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      store.set(key, val);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+  };
+}
+
+describe('apiClient live mode glue', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv('VITE_USE_MOCK_API', 'false');
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8000/api/v1');
+    const storage = createMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('appends ?access_token= on bare streaming URLs when signed in', async () => {
+    const { apiClient, setAuthToken } = await import('./client');
+    setAuthToken('jwt-abc-123');
+
+    expect(apiClient.isMockMode).toBe(false);
+    expect(apiClient.getDocumentFileUrl('ws1', 'doc1')).toBe(
+      'http://localhost:8000/api/v1/workspaces/ws1/documents/doc1/file?access_token=jwt-abc-123'
+    );
+    expect(apiClient.getMediaDownloadUrl('ws1', 'art1')).toBe(
+      'http://localhost:8000/api/v1/workspaces/ws1/media/art1/download?access_token=jwt-abc-123'
+    );
+  });
+
+  it('hydrates relative cover_image_url on reads and strips token before PATCH', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/workspaces') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'ws1',
+              user_id: 'u1',
+              name: 'Networks',
+              subject_code: 'CS302',
+              description: '',
+              doc_count: 1,
+              max_docs: 50,
+              cover_image_url: '/api/v1/workspaces/ws1/media?asset=cover',
+              use_custom_summary: false,
+              custom_summary: null,
+              created_at: '2026-12-14T00:00:00Z',
+              updated_at: '2026-12-14T00:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      const parsedBody = JSON.parse(String(init?.body ?? '{}'));
+      expect(parsedBody.cover_image_url).toBe('/api/v1/workspaces/ws1/media?asset=cover');
+      return new Response(
+        JSON.stringify({
+          id: 'ws1',
+          user_id: 'u1',
+          name: 'Networks Updated',
+          subject_code: 'CS302',
+          description: '',
+          doc_count: 1,
+          max_docs: 50,
+          cover_image_url: '/api/v1/workspaces/ws1/media?asset=cover',
+          use_custom_summary: false,
+          custom_summary: null,
+          created_at: '2026-12-14T00:00:00Z',
+          updated_at: '2026-12-14T00:00:00Z',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient, setAuthToken } = await import('./client');
+    setAuthToken('jwt-cover-tok');
+
+    const list = await apiClient.getWorkspaces();
+    expect(list[0].cover_image_url).toBe(
+      'http://localhost:8000/api/v1/workspaces/ws1/media?asset=cover&access_token=jwt-cover-tok'
+    );
+
+    const updated = await apiClient.updateWorkspaceCustomization('ws1', {
+      name: 'Networks Updated',
+      cover_image_url: list[0].cover_image_url,
+      use_custom_summary: false,
+      custom_summary: null,
+    });
+    expect(updated.cover_image_url).toBe(
+      'http://localhost:8000/api/v1/workspaces/ws1/media?asset=cover&access_token=jwt-cover-tok'
+    );
+  });
+
+  it('auto-provisions starter workspace when GET /workspaces returns empty for new user', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 'ws-starter',
+            user_id: 'u1',
+            name: 'General Coursework',
+            subject_code: 'STUDY101',
+            description: 'Starter workspace for your uploaded course PDFs.',
+            doc_count: 0,
+            max_docs: 50,
+            icon: 'scroll',
+            cover_image_url: null,
+            created_at: '2026-12-14T00:00:00Z',
+            updated_at: '2026-12-14T00:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient, setAuthToken } = await import('./client');
+    setAuthToken('jwt-new-user');
+
+    const list = await apiClient.getWorkspaces();
+    expect(list).toHaveLength(1);
+    expect(list[0].subject_code).toBe('STUDY101');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears stored token when a protected request fails with 401 AUTH_UNAUTHORIZED', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: 'AUTH_UNAUTHORIZED', message: 'Token has expired.' },
+        }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient, getAuthToken, setAuthToken } = await import('./client');
+    setAuthToken('expired-jwt');
+    await expect(apiClient.me()).rejects.toMatchObject({ code: 'AUTH_UNAUTHORIZED', status: 401 });
+    expect(getAuthToken()).toBeNull();
+  });
+});

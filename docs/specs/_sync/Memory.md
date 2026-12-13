@@ -20,7 +20,7 @@
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
 - **2026-12-11:** Chunking target 900 chars / 120 overlap (600/100 as tuned alternative) — `Phases.md` W4.
 - **2026-12-11:** Embeddings `all-MiniLM-L6-v2` (384-d, local, approved).
-- **2026-12-11:** **OQ#2 RESOLVED:** primary `gemini-2.5-flash` (`GEMINI_MODEL`), automatic fallback `gemini-2.5-flash-lite` (`GEMINI_FALLBACK_MODEL`) on 429/503 after backoff and for auxiliary generation; model IDs are env vars — verify live free-tier limits in AI Studio during POC-4.
+- **2026-12-11 (re-pinned 2026-12-14):** **OQ#2 RESOLVED:** primary `gemini-3.5-flash-lite` (`GEMINI_MODEL`), automatic fallback `gemini-3.1-flash-lite` (`GEMINI_FALLBACK_MODEL`) on 429/503 after backoff and for auxiliary generation *(re-pinned from legacy 2.5 Flash after live 404s)*; model IDs are env vars — verified live in POC-4/6.
 - **2026-12-11:** **OQ#3 RESOLVED:** server TTS for POC-8 narration = `piper` (offline, keyless, CPU; per-slide 22.05 kHz WAVs → FFmpeg AAC/MP4), `TTS_PROVIDER=piper|edge` (edge-tts optional online quality swap); `pyttsx3`/`gTTS` rejected; browser `SpeechSynthesis` stays the POC-7/live playback path.
 - **2026-12-11:** **OQ#4 RESOLVED:** JWT Bearer HS256 — `PyJWT` + `passlib[bcrypt]`; `POST /auth/register|login` → `{user, access_token, refresh_token}`; access 60 min, refresh 7 d with rotation; `Authorization: Bearer <token>` matches the frozen frontend client; cookie sessions rejected (cross-origin overhead).
 - **2026-12-11:** Finalized palette locked to the shipped `src\index.css`: dark `#0E0E10` canvas / `#1E1F20` islands / `#282A2C` tiles / `#141416` rail / `#8AB4F8` sky; light `#F0F3F9` canvas / `#FFFFFF` islands+rail / `#1B57D0` cobalt.

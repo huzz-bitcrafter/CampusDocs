@@ -1,0 +1,453 @@
+{
+  "openapi_path_count": 19,
+  "client_methods_checked": 28,
+  "phase4_routes_matched": 24,
+  "phase4_routes_total": 24,
+  "phase5_deferred_routes": [
+    "/api/v1/workspaces/{wid}/messages/{mid}/audio-overview",
+    "/api/v1/workspaces/{wid}/explainer-videos",
+    "/api/v1/workspaces/{wid}/media/{aid}",
+    "/api/v1/workspaces/{wid}/media/{aid}/download"
+  ],
+  "endpoints": [
+    {
+      "client_method": "register",
+      "verb": "POST",
+      "path_template": "/api/v1/auth/register",
+      "expected_response_type": "AuthResponse",
+      "openapi_matched": true,
+      "openapi_schema": "AuthResponse",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "login",
+      "verb": "POST",
+      "path_template": "/api/v1/auth/login",
+      "expected_response_type": "AuthResponse",
+      "openapi_matched": true,
+      "openapi_schema": "AuthResponse",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "logout",
+      "verb": "POST",
+      "path_template": "/api/v1/auth/logout",
+      "expected_response_type": "void",
+      "openapi_matched": true,
+      "openapi_schema": null,
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "me",
+      "verb": "GET",
+      "path_template": "/api/v1/auth/me",
+      "expected_response_type": "User",
+      "openapi_matched": true,
+      "openapi_schema": "UserOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getWorkspaces",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces",
+      "expected_response_type": "Workspace[]",
+      "openapi_matched": true,
+      "openapi_schema": "WorkspaceOut[]",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "createWorkspace",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces",
+      "expected_response_type": "Workspace",
+      "openapi_matched": true,
+      "openapi_schema": "WorkspaceOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "updateWorkspace",
+      "verb": "PATCH",
+      "path_template": "/api/v1/workspaces/{wid}",
+      "expected_response_type": "Workspace",
+      "openapi_matched": true,
+      "openapi_schema": "WorkspaceOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "updateWorkspaceCustomization",
+      "verb": "PATCH",
+      "path_template": "/api/v1/workspaces/{wid}",
+      "expected_response_type": "Workspace",
+      "openapi_matched": true,
+      "openapi_schema": "WorkspaceOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "uploadWorkspaceCover",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/cover",
+      "expected_response_type": "CoverUploadResponse",
+      "openapi_matched": true,
+      "openapi_schema": "CoverUploadResponse",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "deleteWorkspace",
+      "verb": "DELETE",
+      "path_template": "/api/v1/workspaces/{wid}",
+      "expected_response_type": "void",
+      "openapi_matched": true,
+      "openapi_schema": null,
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getDocuments",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/documents",
+      "expected_response_type": "DocumentItem[]",
+      "openapi_matched": true,
+      "openapi_schema": "DocumentOut[]",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "uploadDocuments",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/documents",
+      "expected_response_type": "UploadResponse",
+      "openapi_matched": true,
+      "openapi_schema": "UploadResponseOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "toggleDocumentSelection",
+      "verb": "PATCH",
+      "path_template": "/api/v1/workspaces/{wid}/documents/{did}",
+      "expected_response_type": "DocumentItem",
+      "openapi_matched": true,
+      "openapi_schema": "DocumentOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getDocumentFileUrl",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/documents/{did}/file",
+      "expected_response_type": "FileResponse",
+      "openapi_matched": true,
+      "openapi_schema": null,
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getDocumentPage",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/documents/{did}/pages/{page_number}",
+      "expected_response_type": "DocumentPageContent",
+      "openapi_matched": true,
+      "openapi_schema": "DocumentPageOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "deleteDocument",
+      "verb": "DELETE",
+      "path_template": "/api/v1/workspaces/{wid}/documents/{did}",
+      "expected_response_type": "void",
+      "openapi_matched": true,
+      "openapi_schema": null,
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getConversations",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/conversations",
+      "expected_response_type": "Conversation[]",
+      "openapi_matched": true,
+      "openapi_schema": "ConversationOut[]",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "createConversation",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/conversations",
+      "expected_response_type": "Conversation",
+      "openapi_matched": true,
+      "openapi_schema": "ConversationOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "deleteConversation",
+      "verb": "DELETE",
+      "path_template": "/api/v1/workspaces/{wid}/conversations/{cid}",
+      "expected_response_type": "void",
+      "openapi_matched": true,
+      "openapi_schema": null,
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getMessages",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/conversations/{cid}/messages",
+      "expected_response_type": "Message[]",
+      "openapi_matched": true,
+      "openapi_schema": "MessageOut[]",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "queryConversation",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/conversations/{cid}/query",
+      "expected_response_type": "QueryResponse",
+      "openapi_matched": true,
+      "openapi_schema": "QueryResponseOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getMediaArtifacts",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/media",
+      "expected_response_type": "MediaArtifact[]",
+      "openapi_matched": true,
+      "openapi_schema": "MediaArtifactOut[]",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getHealth",
+      "verb": "GET",
+      "path_template": "/api/v1/health",
+      "expected_response_type": "HealthStatus",
+      "openapi_matched": true,
+      "openapi_schema": "HealthStatusOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "getQuota",
+      "verb": "GET",
+      "path_template": "/api/v1/usage/quota",
+      "expected_response_type": "QuotaSnapshot",
+      "openapi_matched": true,
+      "openapi_schema": "QuotaSnapshotOut",
+      "phase5_deferred": false,
+      "notes": "OK"
+    },
+    {
+      "client_method": "generateAudioOverview",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/messages/{mid}/audio-overview",
+      "expected_response_type": "AudioOverviewPayload",
+      "openapi_matched": false,
+      "openapi_schema": null,
+      "phase5_deferred": true,
+      "notes": "Deferred to Phase 5 (Audio/Video)"
+    },
+    {
+      "client_method": "createExplainerVideo",
+      "verb": "POST",
+      "path_template": "/api/v1/workspaces/{wid}/explainer-videos",
+      "expected_response_type": "MediaArtifact",
+      "openapi_matched": false,
+      "openapi_schema": null,
+      "phase5_deferred": true,
+      "notes": "Deferred to Phase 5 (Audio/Video)"
+    },
+    {
+      "client_method": "getMediaArtifact",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/media/{aid}",
+      "expected_response_type": "MediaArtifact",
+      "openapi_matched": false,
+      "openapi_schema": null,
+      "phase5_deferred": true,
+      "notes": "Deferred to Phase 5 (Audio/Video)"
+    },
+    {
+      "client_method": "getMediaDownloadUrl",
+      "verb": "GET",
+      "path_template": "/api/v1/workspaces/{wid}/media/{aid}/download",
+      "expected_response_type": "FileResponse",
+      "openapi_matched": false,
+      "openapi_schema": null,
+      "phase5_deferred": true,
+      "notes": "Deferred to Phase 5 (Audio/Video)"
+    }
+  ],
+  "schema_summary": {
+    "schema_diff": {
+      "User": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "AuthResponse": {
+        "missing_on_backend": [],
+        "extra_on_backend": [
+          "refresh_token"
+        ]
+      },
+      "Workspace": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "DocumentItem": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "DocumentPageContent": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "AcademicPageParagraph": {
+        "missing_on_backend": [
+          "diagramLines",
+          "isCallout",
+          "tableHeaders",
+          "tableRows"
+        ],
+        "extra_on_backend": []
+      },
+      "Conversation": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "Citation": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "Message": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "QueryRequest": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "QuerySelectedContext": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "QueryResponse": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "QuotaSnapshot": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "HealthStatus": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "UploadRejection": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "UploadResponse": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      },
+      "MediaArtifact": {
+        "missing_on_backend": [],
+        "extra_on_backend": []
+      }
+    },
+    "enum_audit": {
+      "WorkspaceIconKey": {
+        "frontend": [
+          "scroll",
+          "satellite",
+          "rocket",
+          "matrix",
+          "clapper",
+          "circuit",
+          "waveform",
+          "sigma"
+        ],
+        "backend_update": [
+          "scroll",
+          "satellite",
+          "rocket",
+          "matrix",
+          "clapper",
+          "circuit",
+          "waveform",
+          "sigma"
+        ],
+        "backend_out": [
+          "scroll",
+          "satellite",
+          "rocket",
+          "matrix",
+          "clapper",
+          "circuit",
+          "waveform",
+          "sigma"
+        ]
+      },
+      "FeaturedCoverVariant": {
+        "frontend": [
+          "networks",
+          "dbms",
+          "dsp",
+          "os"
+        ],
+        "backend_update": [
+          "networks",
+          "dbms",
+          "dsp",
+          "os"
+        ],
+        "backend_out": [
+          "networks",
+          "dbms",
+          "dsp",
+          "os"
+        ]
+      },
+      "DocumentErrorCode": [
+        "PDF_ENCRYPTED",
+        "PDF_SCANNED_NO_TEXT",
+        "PDF_EMPTY",
+        "UNSUPPORTED_FILE_TYPE",
+        "FILE_TOO_LARGE",
+        "WORKSPACE_LIMIT_REACHED"
+      ]
+    }
+  },
+  "live_roundtrip": {
+    "base_url": "http://127.0.0.1:8018",
+    "checks": {
+      "health": {
+        "status": "ok",
+        "db": "connected",
+        "chroma": "connected",
+        "ffmpeg": "available",
+        "gemini_configured": true,
+        "mode": "live"
+      },
+      "auth_and_error_envelope": "PASS",
+      "workspace_customization_and_media": "PASS",
+      "documents_upload_page_stream": "PASS",
+      "conversations_quota_and_errors": "PASS",
+      "cascade_delete": "PASS"
+    }
+  }
+}

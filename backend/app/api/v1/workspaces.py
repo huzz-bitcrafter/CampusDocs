@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+from typing import get_args
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
@@ -20,6 +22,7 @@ from app.schemas.workspace import (
     CoverUploadResponse,
     MediaArtifactOut,
     WorkspaceCreate,
+    WorkspaceIconKey,
     WorkspaceOut,
     WorkspaceUpdate,
 )
@@ -27,6 +30,24 @@ from app.services.storage_service import StorageService
 from app.services.vector_service import VectorService
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+
+DEFAULT_WORKSPACE_ICONS: tuple[WorkspaceIconKey, ...] = get_args(WorkspaceIconKey)
+
+
+def _normalize_cover_url(raw_url: str | None) -> str | None:
+    """Strip host origin and ephemeral access_token query params before DB persistence."""
+    if raw_url is None:
+        return None
+    cleaned = raw_url.strip()
+    if not cleaned:
+        return None
+    parsed = urlsplit(cleaned)
+    filtered_q = [
+        (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k != "access_token"
+    ]
+    if parsed.path.startswith("/api/"):
+        return urlunsplit(("", "", parsed.path, urlencode(filtered_q), ""))
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(filtered_q), parsed.fragment))
 
 
 def require_owned_workspace(
@@ -95,12 +116,18 @@ def create_workspace(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> WorkspaceOut:
+    chosen_icon = payload.icon
+    if chosen_icon is None:
+        existing_ws_count = int(
+            db.scalar(select(func.count(Workspace.id)).where(Workspace.user_id == user_id)) or 0
+        )
+        chosen_icon = DEFAULT_WORKSPACE_ICONS[existing_ws_count % len(DEFAULT_WORKSPACE_ICONS)]
     ws = Workspace(
         user_id=user_id,
         name=payload.name.strip(),
         subject_code=payload.subject_code.strip().upper(),
         description=payload.description.strip(),
-        icon=payload.icon,
+        icon=chosen_icon,
     )
     db.add(ws)
     db.commit()
@@ -125,6 +152,8 @@ def update_workspace(
             setattr(ws, field, value.strip().upper())
         elif field == "description" and value is not None:
             setattr(ws, field, value.strip())
+        elif field == "cover_image_url":
+            setattr(ws, field, _normalize_cover_url(value))
         else:
             setattr(ws, field, value)
     if "cover_image_url" in data and data["cover_image_url"] is None:
@@ -178,7 +207,11 @@ async def upload_workspace_cover(
     return CoverUploadResponse(cover_image_url=cover_url)
 
 
-@router.get("/{wid}/media", response_model=None)
+@router.get(
+    "/{wid}/media",
+    response_model=None,
+    responses={200: {"model": list[MediaArtifactOut]}},
+)
 def get_workspace_media(
     wid: uuid.UUID,
     asset: str | None = Query(default=None),
