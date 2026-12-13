@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
-    GEMINI_FALLBACK_MODEL: str = "gemini-2.5-flash-lite"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
 
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     TTS_PROVIDER: str = "piper"
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     GEMINI_FREE_RPM_LIMIT: int = 15
     GEMINI_FREE_RPD_LIMIT: int = 1500
     GEMINI_FREE_TPM_LIMIT: int = 250000
-    MIN_SIMILARITY_THRESHOLD: float = 0.25
+    MIN_SIMILARITY_THRESHOLD: float = 0.28
     MAX_CONTEXT_CHARS: int = 5000
     MAX_HISTORY_TURNS: int = 4
 

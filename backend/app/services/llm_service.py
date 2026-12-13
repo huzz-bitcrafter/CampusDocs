@@ -332,8 +332,8 @@ class GeminiClient:
         enable_fallback: bool = True,
     ) -> None:
         self.settings = settings
-        self.primary_model = settings.GEMINI_MODEL or "gemini-2.5-flash"
-        self.fallback_model = settings.GEMINI_FALLBACK_MODEL or "gemini-2.5-flash-lite"
+        self.primary_model = settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
+        self.fallback_model = settings.GEMINI_FALLBACK_MODEL or "gemini-3.1-flash-lite"
         self.limiter = limiter or get_process_limiter(settings)
         self.transport: GeminiTransport = transport or GoogleGenAITransport(settings.GEMINI_API_KEY)
         self._sleeper = sleeper or time.sleep

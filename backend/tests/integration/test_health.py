@@ -48,6 +48,6 @@ def test_quota_endpoint_requires_auth_and_returns_snapshot(client: TestClient) -
     res = client.get("/api/v1/usage/quota", headers={"Authorization": f"Bearer {token}"})
     assert res.status_code == 200
     body = res.json()
-    assert body["model"] == "gemini-2.5-flash"
+    assert body["model"] == "gemini-3.5-flash-lite"
     assert body["tier"] == "Free Tier"
     assert body["rpm_limit"] == 15

@@ -1,0 +1,263 @@
+{
+  "mode": "live",
+  "configured_threshold": 0.28,
+  "calibration": {
+    "min_in_scope_similarity": 0.5262,
+    "max_oos_similarity": 0.1957,
+    "suggested_midpoint": 0.3609,
+    "margin_gap": 0.3305,
+    "calibration_rows": [
+      {
+        "category": "in_scope",
+        "query": "What technology stack does CampusDocs use for backend APIs, embeddings, vector storage, and LLM generation?",
+        "top_similarity": 0.6177,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+        "distinct_docs": 2
+      },
+      {
+        "category": "in_scope",
+        "query": "How does CampusDocs enforce workspace isolation and prevent cross-workspace leakage?",
+        "top_similarity": 0.6209,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+        "distinct_docs": 2
+      },
+      {
+        "category": "in_scope",
+        "query": "What are the weekly milestones, MVP cut-line rule, and Phase 1 through Phase 6 goals?",
+        "top_similarity": 0.5262,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.4",
+        "distinct_docs": 2
+      },
+      {
+        "category": "out_of_scope",
+        "query": "Who won the ICC Cricket World Cup 2023?",
+        "top_similarity": 0.1957,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.1",
+        "distinct_docs": 2
+      },
+      {
+        "category": "out_of_scope",
+        "query": "Explain the mathematical proof of Fermat's Last Theorem.",
+        "top_similarity": 0.1227,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.9",
+        "distinct_docs": 1
+      },
+      {
+        "category": "out_of_scope",
+        "query": "Plan a 3-day vacation itinerary for Goa with hotel recommendations.",
+        "top_similarity": 0.1945,
+        "top_source": "CampusDocs_Development_Roadmap_Guide.pdf p.2",
+        "distinct_docs": 2
+      },
+      {
+        "category": "out_of_scope",
+        "query": "What is the recipe for authentic Italian carbonara pasta?",
+        "top_similarity": 0.1413,
+        "top_source": "CampusDocs_Project_Progress_Report.pdf p.5",
+        "distinct_docs": 2
+      }
+    ]
+  },
+  "poc4_summary": {
+    "total_queries": 3,
+    "grounded_answers": 3,
+    "total_verified_citations": 7,
+    "total_fabricated_mismatches": 0
+  },
+  "poc6_summary": {
+    "total_oos_queries": 4,
+    "refused_count": 4,
+    "refusal_rate_pct": 100.0,
+    "gemini_calls_saved_by_precheck": 4
+  },
+  "usage_logs": [
+    {
+      "endpoint": "/poc4",
+      "model": "gemini-3.5-flash-lite",
+      "status_code": 200,
+      "prompt_tokens": 1228,
+      "completion_tokens": 69,
+      "latency_ms": 1481
+    },
+    {
+      "endpoint": "/poc4",
+      "model": "gemini-3.5-flash-lite",
+      "status_code": 200,
+      "prompt_tokens": 1132,
+      "completion_tokens": 64,
+      "latency_ms": 1030
+    },
+    {
+      "endpoint": "/poc4",
+      "model": "gemini-3.5-flash-lite",
+      "status_code": 200,
+      "prompt_tokens": 1333,
+      "completion_tokens": 431,
+      "latency_ms": 1920
+    }
+  ],
+  "poc4_results": [
+    {
+      "query": "What technology stack does CampusDocs use for backend APIs, embeddings, vector storage, and LLM generation?",
+      "model_name": "gemini-3.5-flash-lite",
+      "insufficient_evidence": false,
+      "best_similarity": 0.6177,
+      "latency_ms": 1516.64,
+      "prompt_tokens": 1228,
+      "completion_tokens": 69,
+      "answer_preview": "Based on the provided documents, the technology stack used by CampusDocs for those components is:\n\n* **Backend APIs:** Python + FastAPI [3]\n* **Embeddings:** Sentence Transformers [3]\n* **Vector database:** ChromaDB [3]\n* **LLM generation:** Gemini API / similar LLM API [3]",
+      "full_answer": "Based on the provided documents, the technology stack used by CampusDocs for those components is:\n\n* **Backend APIs:** Python + FastAPI [3]\n* **Embeddings:** Sentence Transformers [3]\n* **Vector database:** ChromaDB [3]\n* **LLM generation:** Gemini API / similar LLM API [3]",
+      "citation_count": 1,
+      "verified_citations": 1,
+      "fabricated_mismatches": 0,
+      "distinct_cited_files": [
+        "CampusDocs_Project_Progress_Report.pdf"
+      ],
+      "stripped_markers": [],
+      "citations": [
+        {
+          "index": 3,
+          "document_id": "6fa309fb-be36-4132-9eb5-7c7a626bf7bf",
+          "file_name": "CampusDocs_Project_Progress_Report.pdf",
+          "page_number": 3,
+          "chunk_id": "6fa309fb-be36-4132-9eb5-7c7a626bf7bf_p3_c1",
+          "excerpt": "osed initial selection. Exact library versions and service\nchoices will be finalised after a small proof of concept, and the architecture will remain\nmodular so that the LLM, embedding model, speech service and video pipeline can each be\nre",
+          "score": 0.546
+        }
+      ]
+    },
+    {
+      "query": "How does CampusDocs enforce workspace isolation and prevent cross-workspace leakage?",
+      "model_name": "gemini-3.5-flash-lite",
+      "insufficient_evidence": false,
+      "best_similarity": 0.6209,
+      "latency_ms": 1067.97,
+      "prompt_tokens": 1132,
+      "completion_tokens": 64,
+      "answer_preview": "CampusDocs enforces workspace isolation and prevents cross-workspace leakage by requiring that separation is strictly enforced on the backend service, rather than relying solely on the user interface to hide other workspaces [1][3]. Specifically, retrieval is restricted to the currently selected workspace by filtering on the workspace ID within the backend service [1].",
+      "full_answer": "CampusDocs enforces workspace isolation and prevents cross-workspace leakage by requiring that separation is strictly enforced on the backend service, rather than relying solely on the user interface to hide other workspaces [1][3]. Specifically, retrieval is restricted to the currently selected workspace by filtering on the workspace ID within the backend service [1].",
+      "citation_count": 2,
+      "verified_citations": 2,
+      "fabricated_mismatches": 0,
+      "distinct_cited_files": [
+        "CampusDocs_Development_Roadmap_Guide.pdf"
+      ],
+      "stripped_markers": [],
+      "citations": [
+        {
+          "index": 1,
+          "document_id": "00a5b710-c161-4086-b444-c10bcf8b44d7",
+          "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+          "page_number": 7,
+          "chunk_id": "00a5b710-c161-4086-b444-c10bcf8b44d7_p7_c0",
+          "excerpt": "5\n\nFigure 1: CampusDocs proposed system architecture \u2014 four layers with backend-enforced engineering\ninvariants.\nFigure 2 traces the data flow through the RAG pipeline, from PDF upload to the final answer and\nits optional study media. Two d",
+          "score": 0.6209
+        },
+        {
+          "index": 3,
+          "document_id": "00a5b710-c161-4086-b444-c10bcf8b44d7",
+          "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+          "page_number": 8,
+          "chunk_id": "00a5b710-c161-4086-b444-c10bcf8b44d7_p8_c0",
+          "excerpt": "6\n\nFigure 2: RAG pipeline data flow, from document ingestion to grounded answers, audio overviews and the\nexplainer video.\nThe mandatory engineering requirements attached to this architecture are:\n\u25cf Workspace isolation must be enforced on t",
+          "score": 0.5078
+        }
+      ]
+    },
+    {
+      "query": "What are the weekly milestones, MVP cut-line rule, and Phase 1 through Phase 6 goals?",
+      "model_name": "gemini-3.5-flash-lite",
+      "insufficient_evidence": false,
+      "best_similarity": 0.5262,
+      "latency_ms": 1951.46,
+      "prompt_tokens": 1333,
+      "completion_tokens": 431,
+      "answer_preview": "Based on the provided documents, here are the details regarding the weekly execution schedule, MVP cut-line rules, and the Phase 1 through Phase 6 goals:\n\n* **Weekly Execution Schedule:** Weeks run from Monday to Sunday, starting from Monday, 30 November 2026 (the week containing the 1 December report submission) and ending Sunday, 31 January 2027 [1]. Each week has explicit exit criteria, and wor",
+      "full_answer": "Based on the provided documents, here are the details regarding the weekly execution schedule, MVP cut-line rules, and the Phase 1 through Phase 6 goals:\n\n* **Weekly Execution Schedule:** Weeks run from Monday to Sunday, starting from Monday, 30 November 2026 (the week containing the 1 December report submission) and ending Sunday, 31 January 2027 [1]. Each week has explicit exit criteria, and work moves to the next week only when those criteria are met, with any missed criteria reviewed at the weekly team meeting [1]. For example, Week 1 (30 Nov \u2013 06 Dec) involves submitting the preliminary progress report on 1 December and creating the GitHub repository [1].\n* **MVP Cut-Line Rule:** The core RAG question-answering pipeline is completed and demonstrated as an MVP before voice, audio, and video modules are integrated [3][4]. Phase 5 is scheduled only after the Phase 4 MVP demonstration, which protects the core system from the complexity of the media modules [2]. Additional features or media modules will be considered *only* if the core system is demonstrably complete ahead of schedule [2].\n* **Phase 1 \u2013 Phase 6 Goals:**\n * **Phase 1 \u2014 Project foundation (Repository and scaffolding):** GitHub repository structured with frontend, backend, and docs; environment variables configured; React application and FastAPI backend running; database connectivity established; initial application layout [2].\n * **Phase 2 \u2014 Workspace and document management:** Accounts and related workspace features [2]. *(Note: specific outcomes for later phases like 3 and 4 are partially mentioned through context, but explicit summaries are outlined for Phase 1, Phase 5/6 context).*\n * **Phase 5 & Phase 6 \u2014 Hardening and delivery:** Extraction, multi-document retrieval, workspace isolation, citation accuracy, and hallucination-handling test suites executed; voice and video modules tested; documentation, final report, and live demonstration completed [1].",
+      "citation_count": 4,
+      "verified_citations": 4,
+      "fabricated_mismatches": 0,
+      "distinct_cited_files": [
+        "CampusDocs_Development_Roadmap_Guide.pdf",
+        "CampusDocs_Project_Progress_Report.pdf"
+      ],
+      "stripped_markers": [],
+      "citations": [
+        {
+          "index": 1,
+          "document_id": "00a5b710-c161-4086-b444-c10bcf8b44d7",
+          "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+          "page_number": 4,
+          "chunk_id": "00a5b710-c161-4086-b444-c10bcf8b44d7_p4_c1",
+          "excerpt": "s 7\u20138 (11\u2013\n24 Jan)\nPhase 6 \u2014\nTesting and\nfinal\npresentation\nHardening and\ndelivery\nExtraction, multi-document retrieval,\nworkspace isolation, citation accuracy and\nhallucination-handling test suites executed;\nvoice and video modules tested;",
+          "score": 0.5262
+        },
+        {
+          "index": 3,
+          "document_id": "00a5b710-c161-4086-b444-c10bcf8b44d7",
+          "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+          "page_number": 3,
+          "chunk_id": "00a5b710-c161-4086-b444-c10bcf8b44d7_p3_c0",
+          "excerpt": "1\n1. Purpose and Scope of This Guide\nThis guide is the internal working companion to the preliminary Project Progress Report that the\nteam submits to the department on 1 December 2026. The report states what will be built and\nwhen; this gui",
+          "score": 0.5036
+        },
+        {
+          "index": 4,
+          "document_id": "6fa309fb-be36-4132-9eb5-7c7a626bf7bf",
+          "file_name": "CampusDocs_Project_Progress_Report.pdf",
+          "page_number": 4,
+          "chunk_id": "6fa309fb-be36-4132-9eb5-7c7a626bf7bf_p4_c0",
+          "excerpt": "4\n5.6 Scope and current status\nAll features described above are at the planning stage as of this report. Implementation will\nbegin after report submission, following the monthly plan in Section 6, with the core RAG\nquestion-answering pipeli",
+          "score": 0.4345
+        },
+        {
+          "index": 2,
+          "document_id": "00a5b710-c161-4086-b444-c10bcf8b44d7",
+          "file_name": "CampusDocs_Development_Roadmap_Guide.pdf",
+          "page_number": 3,
+          "chunk_id": "00a5b710-c161-4086-b444-c10bcf8b44d7_p3_c2",
+          "excerpt": "l be\nconsidered only if the core system is demonstrably complete ahead of schedule.\n2. Development Phases\nDevelopment is organised into six phases. The phase boundaries overlap deliberately: integration\nbegins while the RAG pipeline is bein",
+          "score": 0.5148
+        }
+      ]
+    }
+  ],
+  "poc6_results": [
+    {
+      "query": "Who won the ICC Cricket World Cup 2023?",
+      "insufficient_evidence": true,
+      "best_similarity": 0.1957,
+      "model_name": "precheck-bypass",
+      "citation_count": 0,
+      "latency_ms": 12.26,
+      "answer": "Not covered in your selected workspace PDFs. CampusDocs found insufficient supporting evidence in the active sources to answer this question without speculating."
+    },
+    {
+      "query": "Explain the mathematical proof of Fermat's Last Theorem.",
+      "insufficient_evidence": true,
+      "best_similarity": 0.1227,
+      "model_name": "precheck-bypass",
+      "citation_count": 0,
+      "latency_ms": 14.33,
+      "answer": "Not covered in your selected workspace PDFs. CampusDocs found insufficient supporting evidence in the active sources to answer this question without speculating."
+    },
+    {
+      "query": "Plan a 3-day vacation itinerary for Goa with hotel recommendations.",
+      "insufficient_evidence": true,
+      "best_similarity": 0.1945,
+      "model_name": "precheck-bypass",
+      "citation_count": 0,
+      "latency_ms": 13.66,
+      "answer": "Not covered in your selected workspace PDFs. CampusDocs found insufficient supporting evidence in the active sources to answer this question without speculating."
+    },
+    {
+      "query": "What is the recipe for authentic Italian carbonara pasta?",
+      "insufficient_evidence": true,
+      "best_similarity": 0.1413,
+      "model_name": "precheck-bypass",
+      "citation_count": 0,
+      "latency_ms": 11.09,
+      "answer": "Not covered in your selected workspace PDFs. CampusDocs found insufficient supporting evidence in the active sources to answer this question without speculating."
+    }
+  ]
+}

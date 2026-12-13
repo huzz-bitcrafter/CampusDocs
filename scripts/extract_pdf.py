@@ -718,8 +718,8 @@ def run_walking_skeleton(skip_llm: bool = False) -> dict[str, Any]:
                 "GEMINI_API_KEY is missing in .env / environment. "
                 "Set GEMINI_API_KEY in root .env before running live POC-4 (Rules.md §2.1)."
             )
-        primary_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip()
+        primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+        fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite").strip()
         for q in test_queries:
             hits = query_workspace_chunks(collection, embedder, ws_a_id, active_ws_a_docs, q, top_k=5)
             ans = call_gemini_grounded(q, hits, api_key, primary_model, fallback_model)

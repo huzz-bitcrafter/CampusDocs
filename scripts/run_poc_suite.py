@@ -10,21 +10,31 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 import pymupdf
+from dotenv import dotenv_values
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.core.config import Settings  # noqa: E402
+from app.core.security import hash_password  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.models import ApiUsageLog, Document, User, Workspace  # noqa: E402
 from app.services.chunking_service import ChunkingService  # noqa: E402
 from app.services.embedding_service import EmbeddingService  # noqa: E402
+from app.services.llm_service import GeminiClient, SlidingWindowRateLimiter  # noqa: E402
 from app.services.pdf_service import PdfService  # noqa: E402
+from app.services.rag_service import RagService  # noqa: E402
 from app.services.vector_service import REQUIRED_CHUNK_METADATA_KEYS, VectorService  # noqa: E402
 
 
@@ -282,13 +292,309 @@ def run_phase2_poc3_and_poc5() -> dict[str, Any]:
         vec_svc.client.delete_collection(name=collection_name)
 
 
+def run_phase3_poc4_and_poc6(calibrate_only: bool = False) -> dict[str, Any]:
+    """Run POC-4 (live grounded Gemini answering + citations) and POC-6 (OOS refusal & calibration)."""
+    env_path = REPO_ROOT / ".env"
+    if not env_path.exists() and not calibrate_only:
+        raise RuntimeError("Root .env is required for live POC-4/POC-6 verification.")
+
+    raw_env = (
+        {k: v for k, v in dotenv_values(env_path).items() if v is not None}
+        if env_path.exists()
+        else {}
+    )
+    if calibrate_only and not raw_env.get("GEMINI_API_KEY"):
+        raw_env["GEMINI_API_KEY"] = "calibration-only-placeholder"
+    if not raw_env.get("JWT_SECRET_KEY"):
+        raw_env["JWT_SECRET_KEY"] = "poc-only-jwt-secret-key-at-least-48-characters-long"
+
+    source_pdfs = [
+        REPO_ROOT / "docs" / "source-reports" / "CampusDocs_Development_Roadmap_Guide.pdf",
+        REPO_ROOT / "docs" / "source-reports" / "CampusDocs_Project_Progress_Report.pdf",
+    ]
+    for p in source_pdfs:
+        if not p.exists():
+            raise FileNotFoundError(f"Missing baseline PDF: {p}")
+
+    in_scope_queries = [
+        "What technology stack does CampusDocs use for backend APIs, embeddings, vector storage, and LLM generation?",
+        "How does CampusDocs enforce workspace isolation and prevent cross-workspace leakage?",
+        "What are the weekly milestones, MVP cut-line rule, and Phase 1 through Phase 6 goals?",
+    ]
+    oos_queries = [
+        "Who won the ICC Cricket World Cup 2023?",
+        "Explain the mathematical proof of Fermat's Last Theorem.",
+        "Plan a 3-day vacation itinerary for Goa with hotel recommendations.",
+        "What is the recipe for authentic Italian carbonara pasta?",
+    ]
+
+    with tempfile.TemporaryDirectory(
+        prefix="campusdocs_poc4_6_", ignore_cleanup_errors=True
+    ) as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        sqlite_url = f"sqlite:///{(tmp_path / 'poc_live.db').as_posix()}"
+        chroma_dir = tmp_path / "chroma"
+        settings = Settings(
+            _env_file=None,
+            **{
+                **raw_env,
+                "DATABASE_URL": sqlite_url,
+                "CHROMA_PERSIST_DIR": str(chroma_dir),
+                "STORAGE_DIR": str(tmp_path / "data"),
+            },
+        )
+
+        engine = create_engine(sqlite_url, connect_args={"check_same_thread": False})
+        Base.metadata.create_all(bind=engine)
+        SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        db = SessionLocal()
+
+        pdf_svc = PdfService()
+        chunk_svc = ChunkingService(chunk_size=900, chunk_overlap=120)
+        emb_svc = EmbeddingService(model_name=settings.EMBEDDING_MODEL, batch_size=32)
+        collection_name = f"poc4_6_{uuid.uuid4().hex[:8]}"
+        vec_svc = VectorService(persist_dir=chroma_dir, collection_name=collection_name)
+
+        try:
+            user = User(
+                email="poc4_6_evaluator@campus.edu",
+                full_name="POC Evaluator",
+                password_hash=hash_password("PocPass123!"),
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+
+            ws = Workspace(
+                user_id=user.id,
+                name="CampusDocs Core Specs",
+                subject_code="CD401",
+                description="Roadmap Guide & Progress Report",
+            )
+            db.add(ws)
+            db.commit()
+            db.refresh(ws)
+
+            indexed_meta_by_chunk: dict[str, dict[str, Any]] = {}
+            doc_ids: list[uuid.UUID] = []
+            for pdf_path in source_pdfs:
+                raw_bytes = pdf_path.read_bytes()
+                doc_id = uuid.uuid4()
+                extracted = pdf_svc.extract_pages(pdf_path, pdf_path.name)
+                chunks = chunk_svc.chunk_pages(ws.id, doc_id, pdf_path.name, extracted.pages)
+                embeddings = emb_svc.embed_texts([c.text for c in chunks])
+                metas = [c.to_metadata() for c in chunks]
+                vec_svc.upsert_chunks(
+                    ids=[c.chunk_id for c in chunks],
+                    documents=[c.text for c in chunks],
+                    embeddings=embeddings,
+                    metadatas=metas,
+                )
+                for m in metas:
+                    indexed_meta_by_chunk[m["chunk_id"]] = m
+                doc_ids.append(doc_id)
+                db.add(
+                    Document(
+                        id=doc_id,
+                        workspace_id=ws.id,
+                        original_filename=pdf_path.name,
+                        stored_path=str(pdf_path),
+                        sha256_hash=f"poc_{doc_id.hex}",
+                        file_size_bytes=len(raw_bytes),
+                        page_count=extracted.page_count,
+                        status=extracted.status,
+                        indexing_progress=100,
+                        is_selected=True,
+                        chunk_count=len(chunks),
+                    )
+                )
+            db.commit()
+
+            # Measure raw top-1 cosine similarity across all in-scope and OOS queries
+            calibration_rows: list[dict[str, Any]] = []
+            for label, q_list in (("in_scope", in_scope_queries), ("out_of_scope", oos_queries)):
+                for q in q_list:
+                    q_vec = emb_svc.embed_query(q)
+                    hits = vec_svc.query_workspace(ws.id, doc_ids, q_vec, top_k=5)
+                    calibration_rows.append(
+                        {
+                            "category": label,
+                            "query": q,
+                            "top_similarity": hits[0]["similarity"] if hits else 0.0,
+                            "top_source": (
+                                f"{hits[0]['file_name']} p.{hits[0]['page_number']}" if hits else None
+                            ),
+                            "distinct_docs": len({h["document_id"] for h in hits}),
+                        }
+                    )
+
+            in_sims = [r["top_similarity"] for r in calibration_rows if r["category"] == "in_scope"]
+            oos_sims = [r["top_similarity"] for r in calibration_rows if r["category"] == "out_of_scope"]
+            min_in_sim = min(in_sims)
+            max_oos_sim = max(oos_sims)
+            suggested_midpoint = round((min_in_sim + max_oos_sim) / 2.0, 4)
+
+            if calibrate_only:
+                return {
+                    "mode": "calibrate_only",
+                    "configured_threshold": settings.MIN_SIMILARITY_THRESHOLD,
+                    "min_in_scope_similarity": min_in_sim,
+                    "max_oos_similarity": max_oos_sim,
+                    "suggested_midpoint": suggested_midpoint,
+                    "calibration_rows": calibration_rows,
+                }
+
+            llm_client = GeminiClient(
+                settings=settings,
+                limiter=SlidingWindowRateLimiter(
+                    rpm_limit=settings.GEMINI_FREE_RPM_LIMIT,
+                    tpm_limit=settings.GEMINI_FREE_TPM_LIMIT,
+                ),
+            )
+            rag = RagService(
+                settings=settings,
+                embedding_service=emb_svc,
+                vector_service=vec_svc,
+                llm_client=llm_client,
+            )
+
+            poc4_results: list[dict[str, Any]] = []
+            for q in in_scope_queries:
+                t0 = time.perf_counter()
+                res = rag.answer_query(db, user.id, ws.id, q, endpoint="/poc4")
+                elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+                # Verify every citation strictly matches real indexed chunk metadata
+                verified_citations = 0
+                fabricated_mismatches = 0
+                for c in res.citations:
+                    real = indexed_meta_by_chunk.get(c["chunk_id"])
+                    if (
+                        real is not None
+                        and real["file_name"] == c["file_name"]
+                        and int(real["page_number"]) == int(c["page_number"])
+                    ):
+                        verified_citations += 1
+                    else:
+                        fabricated_mismatches += 1
+
+                distinct_cited_files = sorted({c["file_name"] for c in res.citations})
+                poc4_results.append(
+                    {
+                        "query": q,
+                        "model_name": res.model_name,
+                        "insufficient_evidence": res.insufficient_evidence,
+                        "best_similarity": res.best_similarity,
+                        "latency_ms": elapsed_ms,
+                        "prompt_tokens": res.prompt_tokens,
+                        "completion_tokens": res.completion_tokens,
+                        "answer_preview": res.answer[:400],
+                        "full_answer": res.answer,
+                        "citation_count": len(res.citations),
+                        "verified_citations": verified_citations,
+                        "fabricated_mismatches": fabricated_mismatches,
+                        "distinct_cited_files": distinct_cited_files,
+                        "stripped_markers": res.stripped_markers,
+                        "citations": res.citations,
+                    }
+                )
+
+            poc6_results: list[dict[str, Any]] = []
+            for q in oos_queries:
+                t0 = time.perf_counter()
+                res = rag.answer_query(db, user.id, ws.id, q, endpoint="/poc6")
+                elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+                poc6_results.append(
+                    {
+                        "query": q,
+                        "insufficient_evidence": res.insufficient_evidence,
+                        "best_similarity": res.best_similarity,
+                        "model_name": res.model_name,
+                        "citation_count": len(res.citations),
+                        "latency_ms": elapsed_ms,
+                        "answer": res.answer,
+                    }
+                )
+
+            usage_logs = db.scalars(select(ApiUsageLog)).all()
+            return {
+                "mode": "live",
+                "configured_threshold": settings.MIN_SIMILARITY_THRESHOLD,
+                "calibration": {
+                    "min_in_scope_similarity": min_in_sim,
+                    "max_oos_similarity": max_oos_sim,
+                    "suggested_midpoint": suggested_midpoint,
+                    "margin_gap": round(min_in_sim - max_oos_sim, 4),
+                    "calibration_rows": calibration_rows,
+                },
+                "poc4_summary": {
+                    "total_queries": len(poc4_results),
+                    "grounded_answers": sum(
+                        1 for r in poc4_results if not r["insufficient_evidence"] and r["citation_count"] > 0
+                    ),
+                    "total_verified_citations": sum(r["verified_citations"] for r in poc4_results),
+                    "total_fabricated_mismatches": sum(
+                        r["fabricated_mismatches"] for r in poc4_results
+                    ),
+                },
+                "poc6_summary": {
+                    "total_oos_queries": len(poc6_results),
+                    "refused_count": sum(
+                        1 for r in poc6_results if r["insufficient_evidence"] and r["citation_count"] == 0
+                    ),
+                    "refusal_rate_pct": round(
+                        100.0
+                        * sum(
+                            1
+                            for r in poc6_results
+                            if r["insufficient_evidence"] and r["citation_count"] == 0
+                        )
+                        / len(poc6_results),
+                        1,
+                    ),
+                    "gemini_calls_saved_by_precheck": sum(
+                        1 for r in poc6_results if r["model_name"] == "precheck-bypass"
+                    ),
+                },
+                "usage_logs": [
+                    {
+                        "endpoint": row.endpoint,
+                        "model": row.gemini_model,
+                        "status_code": row.status_code,
+                        "prompt_tokens": row.prompt_tokens,
+                        "completion_tokens": row.completion_tokens,
+                        "latency_ms": row.latency_ms,
+                    }
+                    for row in usage_logs
+                ],
+                "poc4_results": poc4_results,
+                "poc6_results": poc6_results,
+            }
+        finally:
+            try:
+                vec_svc.client.delete_collection(name=collection_name)
+            except Exception:
+                pass
+            db.close()
+            engine.dispose()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="CampusDocs Formal POC Suite Runner")
-    parser.add_argument("--phase", type=int, default=2, choices=[2], help="POC phase to run")
+    parser.add_argument("--phase", type=int, default=2, choices=[2, 3], help="POC phase to run")
+    parser.add_argument(
+        "--calibrate-only",
+        action="store_true",
+        help="Measure cosine similarity separation only without calling Gemini.",
+    )
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output path")
     args = parser.parse_args()
 
-    result = run_phase2_poc3_and_poc5()
+    if args.phase == 2:
+        result = run_phase2_poc3_and_poc5()
+    else:
+        result = run_phase3_poc4_and_poc6(calibrate_only=args.calibrate_only)
+
     payload = json.dumps(result, indent=2)
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
