@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from app.schemas.document import (
     UploadRejectionOut,
     UploadResponseOut,
 )
+from app.services.ingestion_service import process_document_ingestion
 from app.services.storage_service import StorageService
 from app.services.vector_service import VectorService
 
@@ -68,6 +69,7 @@ def list_documents(
 @router.post("", response_model=UploadResponseOut, status_code=status.HTTP_202_ACCEPTED)
 async def upload_documents(
     wid: uuid.UUID,
+    background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
@@ -136,6 +138,7 @@ async def upload_documents(
         db.commit()
         db.refresh(doc)
         uploaded.append(DocumentOut.model_validate(doc))
+        background_tasks.add_task(process_document_ingestion, doc.id, settings)
         existing_count += 1
 
     return UploadResponseOut(uploaded=uploaded, rejected=rejected)

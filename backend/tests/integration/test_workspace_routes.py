@@ -97,6 +97,10 @@ def test_workspace_cover_media_and_document_flow(client: TestClient) -> None:
     did = up_body["uploaded"][0]["id"]
     assert up_body["uploaded"][0]["status"] == "pending"
 
+    page_res = client.get(f"/api/v1/workspaces/{wid}/documents/{did}/pages/1", headers=headers_a)
+    assert page_res.status_code == 200
+    assert "3-way handshake" in page_res.json()["cleaned_text"]
+
     # Delete document cleanly
     del_res = client.delete(f"/api/v1/workspaces/{wid}/documents/{did}", headers=headers_a)
     assert del_res.status_code == 204

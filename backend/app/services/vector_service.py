@@ -11,6 +11,20 @@ import chromadb
 COLLECTION_NAME = "campusdocs_chunks"
 
 
+REQUIRED_CHUNK_METADATA_KEYS = frozenset(
+    {
+        "workspace_id",
+        "document_id",
+        "file_name",
+        "page_number",
+        "chunk_id",
+        "chunk_index",
+        "char_start",
+        "char_end",
+    }
+)
+
+
 class VectorService:
     """Manages persistent ChromaDB chunks with unconditional workspace_id filtering."""
 
@@ -33,8 +47,11 @@ class VectorService:
         if not ids:
             return
         for meta in metadatas:
-            if "workspace_id" not in meta or "document_id" not in meta:
-                raise ValueError("Every vector chunk must carry workspace_id and document_id.")
+            missing = REQUIRED_CHUNK_METADATA_KEYS - set(meta.keys())
+            if missing:
+                raise ValueError(
+                    f"Vector chunk missing required canonical metadata keys: {sorted(missing)}"
+                )
         self.collection.upsert(
             ids=ids,
             documents=documents,
