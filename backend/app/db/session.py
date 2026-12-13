@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,9 +18,14 @@ def create_db_engine(database_url: str) -> Engine:
     return create_engine(database_url, **kwargs)
 
 
+@lru_cache(maxsize=4)
+def _get_cached_engine(database_url: str) -> Engine:
+    return create_db_engine(database_url)
+
+
 def get_session_factory() -> sessionmaker[Session]:
     settings = get_settings()
-    engine = create_db_engine(settings.DATABASE_URL)
+    engine = _get_cached_engine(settings.DATABASE_URL)
     return sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

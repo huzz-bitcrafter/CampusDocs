@@ -105,7 +105,14 @@ class GoogleGenAITransport:
         if prompt_toks == 0:
             prompt_toks = max(1, (len(system_instruction) + len(user_prompt)) // 4)
         text = (getattr(response, "text", None) or "").strip()
-        if comp_toks == 0 and text:
+        if not text:
+            raise AppError(
+                code="GEMINI_UPSTREAM_ERROR",
+                message="Gemini returned an empty response.",
+                status_code=502,
+                details={"model": model_name},
+            )
+        if comp_toks == 0:
             comp_toks = max(1, len(text) // 4)
         return GeminiTransportResponse(
             text=text,
@@ -451,6 +458,20 @@ class GeminiClient:
                     latency_ms=latency_ms,
                     cached=False,
                 )
+            except AppError as exc:
+                latency_ms = int((time.perf_counter() - t0) * 1000)
+                self._record_usage(
+                    db=db,
+                    user_id=user_id,
+                    workspace_id=workspace_id,
+                    endpoint=endpoint,
+                    model_name=self.primary_model,
+                    status_code=exc.status_code,
+                    prompt_tokens=estimated_tokens,
+                    completion_tokens=0,
+                    latency_ms=latency_ms,
+                )
+                raise
             except genai_errors.APIError as exc:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 status_code = _extract_status_code(exc)
@@ -529,6 +550,20 @@ class GeminiClient:
                     latency_ms=latency_ms,
                     cached=False,
                 )
+            except AppError as exc:
+                latency_ms = int((time.perf_counter() - t0) * 1000)
+                self._record_usage(
+                    db=db,
+                    user_id=user_id,
+                    workspace_id=workspace_id,
+                    endpoint=endpoint,
+                    model_name=self.fallback_model,
+                    status_code=exc.status_code,
+                    prompt_tokens=estimated_tokens,
+                    completion_tokens=0,
+                    latency_ms=latency_ms,
+                )
+                raise
             except genai_errors.APIError as exc:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 status_code = _extract_status_code(exc)

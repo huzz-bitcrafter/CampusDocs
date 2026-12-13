@@ -6,6 +6,7 @@ import pytest
 
 from app.core.config import ConfigurationError, Settings, validate_runtime_settings
 from app.core.errors import AppError
+from app.db.session import _get_cached_engine
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -71,3 +72,12 @@ def test_password_hashing_and_jwt_access_refresh_roundtrip(test_settings: Settin
     with pytest.raises(AppError) as exc_info:
         decode_token(refresh, expected_type="access", settings=test_settings)
     assert exc_info.value.code == "AUTH_UNAUTHORIZED"
+
+
+def test_cached_engine_reuses_pool_per_database_url(tmp_path) -> None:
+    url = f"sqlite:///{(tmp_path / 'pool_check.db').as_posix()}"
+    e1 = _get_cached_engine(url)
+    e2 = _get_cached_engine(url)
+    assert e1 is e2
+    e1.dispose()
+    _get_cached_engine.cache_clear()

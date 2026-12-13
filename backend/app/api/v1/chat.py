@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
@@ -140,7 +140,7 @@ def list_conversation_messages(
     msgs = db.scalars(
         select(Message)
         .where(Message.conversation_id == conv.id)
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.asc(), Message.role.desc())
     ).all()
     if not msgs:
         return []
@@ -180,7 +180,7 @@ def query_conversation(
     recent_desc = db.scalars(
         select(Message)
         .where(Message.conversation_id == conv.id)
-        .order_by(Message.created_at.desc())
+        .order_by(Message.created_at.desc(), Message.role.asc())
         .limit(4)
     ).all()
     history = [
@@ -200,7 +200,8 @@ def query_conversation(
     )
 
     now_user = datetime.now(timezone.utc)
-    now_asst = datetime.now(timezone.utc)
+    raw_asst = datetime.now(timezone.utc)
+    now_asst = raw_asst if raw_asst > now_user else (now_user + timedelta(microseconds=1))
     user_msg = Message(
         conversation_id=conv.id,
         role="user",
