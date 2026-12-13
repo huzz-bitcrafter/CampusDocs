@@ -43,6 +43,7 @@
 - **2026-12-11:** **OQ#4 RESOLVED:** JWT Bearer HS256 — `PyJWT` + `passlib[bcrypt]`; `POST /auth/register|login` -> `{user, access_token, refresh_token}`; access 60 min, refresh 7 d with rotation; `Authorization: Bearer <token>` matches frozen `frontend/src/api/client.ts`.
 - **2026-12-12:** Palette synced to exact shipped `frontend/src/index.css`: Dark `#0E0E10` obsidian canvas / `#1E1F20` islands / `#282A2C` tiles / `#141416` rail / `#2563EB` cobalt + `#8AB4F8` sky; Light `#F0F3F9` canvas / `#FFFFFF` islands+rail / `#1B57D0` cobalt.
 - **2026-12-12:** Frontend API contract synced against `frontend/src/api/client.ts`: `POST /query` returns `{user_message, assistant_message, cached}`; `POST /explainer-videos` takes `{topic, message_id?}`; `GET /workspaces/{wid}/media` returns `MediaArtifact[]` (with `?asset=cover` streaming cover image).
+- **2026-12-13:** **Contradiction C10 / C5 / C9 resolved:** Branch `phase2/backend-scaffold` maps to W1 scaffolding work (kept without rename, merged via PR #3 `b5be71c`); Phase 5 slide rendering uses `Pillow` strictly (`Rules.md §1.1`, not Playwright); ephemeral hosts require a persistent volume for `data/` (deferred to Phase 6). Streaming endpoints accept `?access_token=<jwt>` alongside `Authorization: Bearer <jwt>`.
 
 ## Installed skills — usage instruction (user-directed)
 1. At session start, list available skills (global `~\.gemini\antigravity` / `~\.gemini\config\skills`; project `c:\Tools.agent\skills` or `c:\Tools.agents\skills`).
