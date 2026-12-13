@@ -253,13 +253,24 @@ def test_conversations_crud_nested_rag_query_cache_oos_and_429(
         assert oos_res.json()["assistant_message"]["citations"] == []
         assert len(transport_calls) == 1
 
-        # GET /messages returns full chronological history
+        # GET /messages returns full chronological history with strict user->assistant ordering
         hist = tc.get(
             f"/api/v1/workspaces/{ws_a}/conversations/{cid}/messages",
             headers=headers_a,
         )
         assert hist.status_code == 200
-        assert len(hist.json()) == 6
+        hist_items = hist.json()
+        assert len(hist_items) == 6
+        assert [m["role"] for m in hist_items] == [
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+        ]
+        for idx in range(0, len(hist_items), 2):
+            assert hist_items[idx + 1]["created_at"] > hist_items[idx]["created_at"]
 
         # Simulated 429 on fresh query -> returns 429 GEMINI_RATE_LIMITED cleanly
         force_429[0] = True

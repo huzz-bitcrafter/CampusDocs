@@ -16,6 +16,7 @@ from app.db.models import ApiUsageLog, Conversation, Message, User, Workspace
 from app.services.llm_service import (
     GeminiClient,
     GeminiTransportResponse,
+    GoogleGenAITransport,
     SlidingWindowRateLimiter,
     build_grounded_prompt,
     compute_query_cache_key,
@@ -269,3 +270,114 @@ def test_cache_hit_skips_transport_and_success_records_usage_log(
     assert len(res2.citations_json or []) == 1
     assert transport_calls == 1
     assert len(db_session.scalars(select(ApiUsageLog).where(ApiUsageLog.user_id == user.id)).all()) == 1
+
+
+def test_fallback_model_succeeds_after_primary_429_exhaustion(
+    test_settings: Settings,
+    db_session: Session,
+) -> None:
+    user = User(
+        email="llm_fallback@campus.edu",
+        full_name="Fallback Tester",
+        password_hash=hash_password("Password123!"),
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    ws_id = uuid.uuid4()
+
+    models_called: list[str] = []
+
+    def stub_transport(
+        model_name: str,
+        user_prompt: str,
+        system_instruction: str,
+        temperature: float,
+        max_output_tokens: int,
+    ) -> GeminiTransportResponse:
+        models_called.append(model_name)
+        if model_name == test_settings.GEMINI_MODEL:
+            raise _make_api_error(429)
+        return GeminiTransportResponse(
+            text="Fallback model grounded response [1].",
+            prompt_tokens=95,
+            completion_tokens=12,
+        )
+
+    client = GeminiClient(
+        settings=test_settings,
+        limiter=SlidingWindowRateLimiter(rpm_limit=15, tpm_limit=250_000),
+        transport=stub_transport,
+        sleeper=lambda _: None,
+        jitter_fn=lambda: 0.0,
+        max_retries=2,
+        enable_fallback=True,
+    )
+
+    res = client.generate_grounded_answer(
+        "Explain slow start",
+        db=db_session,
+        user_id=user.id,
+        workspace_id=ws_id,
+        endpoint="/query",
+    )
+    assert res.cached is False
+    assert res.model_name == test_settings.GEMINI_FALLBACK_MODEL == "gemini-3.1-flash-lite"
+    assert res.text == "Fallback model grounded response [1]."
+    assert models_called == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+    ]
+
+    logs = db_session.scalars(select(ApiUsageLog).where(ApiUsageLog.user_id == user.id)).all()
+    assert [log.status_code for log in logs] == [429, 429, 429, 200]
+    assert logs[-1].gemini_model == "gemini-3.1-flash-lite"
+
+
+def test_google_genai_transport_raises_upstream_error_on_empty_text(
+    test_settings: Settings,
+    db_session: Session,
+) -> None:
+    class _EmptyResponse:
+        text = None
+        usage_metadata = None
+
+    class _FakeModels:
+        def generate_content(self, **_kwargs):
+            return _EmptyResponse()
+
+    class _FakeGenAIClient:
+        models = _FakeModels()
+
+    transport = GoogleGenAITransport.__new__(GoogleGenAITransport)
+    transport._client = _FakeGenAIClient()  # type: ignore[attr-defined]
+
+    user = User(
+        email="llm_empty@campus.edu",
+        full_name="Empty Tester",
+        password_hash=hash_password("Password123!"),
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    client = GeminiClient(
+        settings=test_settings,
+        limiter=SlidingWindowRateLimiter(rpm_limit=15, tpm_limit=250_000),
+        transport=transport,
+    )
+    with pytest.raises(AppError) as err:
+        client.generate_grounded_answer(
+            "Explain slow start",
+            db=db_session,
+            user_id=user.id,
+            workspace_id=uuid.uuid4(),
+            endpoint="/query",
+        )
+    assert err.value.code == "GEMINI_UPSTREAM_ERROR"
+    assert err.value.status_code == 502
+    logs = db_session.scalars(select(ApiUsageLog).where(ApiUsageLog.user_id == user.id)).all()
+    assert len(logs) == 1
+    assert logs[0].status_code == 502

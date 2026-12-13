@@ -100,7 +100,23 @@ All verification commands below were executed directly in this session after the
      - `tests/integration/test_health_live.py::test_health_live_payload_and_schema_tables PASSED [ 16%]`
 
 3. **Unverified / Boundary Notes (Honest Scope Accounting):**
-   - All 4 live OOS queries fell below `0.28` and triggered `precheck-bypass` without hitting Gemini; the LLM-level `INSUFFICIENT_EVIDENCE` string refusal and `429` retry/backoff paths are verified deterministically in `tests/unit/test_citation_validator.py`, `tests/unit/test_llm_service.py`, and `tests/integration/test_rag_pipeline.py` (stubbed transport), not by inducing live HTTP `429` throttling.
-   - Live free-tier quota ceiling (exact sustained RPM/RPD exhaustion behavior under `gemini-3.5-flash-lite`) was not stress-looped to preserve quota (`3` POC-4 queries + `3` diagnostic probes only).
+   - All 4 live OOS queries in `run_poc_suite.py` fell below `0.28` and triggered `precheck-bypass` without hitting Gemini; live `429` throttling against Google's remote endpoint was not induced intentionally to preserve quota (`429` backoff and `gemini-3.1-flash-lite` fallback are verified deterministically via stubbed transport in `tests/unit/test_llm_service.py` and `tests/integration/test_rag_pipeline.py`).
+   - Live free-tier quota ceiling (exact sustained RPM/RPD exhaustion behavior under `gemini-3.5-flash-lite`) was not stress-looped to preserve quota.
+
+---
+
+## 5. Independent Adversarial Review & Live E2E Addendum (`2026-12-13`)
+
+Following T12 merge, an independent verification pass exercised the previously unverified live HTTP -> PostgreSQL -> ChromaDB -> `gemini-3.5-flash-lite` path and borderline adversarial OOS handling:
+
+1. **Live Adversarial Borderline OOS (`>= 0.28`) + HTTP Query Path:**
+   - **Test Flow:** `TestClient` wired directly to live PostgreSQL (`DATABASE_URL` from `.env`), isolated ChromaDB, and live `gemini-3.5-flash-lite` (cleaning up temporary user/workspace afterward).
+   - **Grounded HTTP `POST /conversations/{cid}/query`:** `insufficient_evidence: false`, `2` verified citations (`CampusDocs_Development_Roadmap_Guide.pdf`); repeat query returned `cached: true`.
+   - **Adversarial Borderline OOS (`0.4042 >= 0.28`, bypassing similarity precheck and hitting live Gemini):** `"What university classroom number and exact time is the CampusDocs final viva scheduled for?"` -> `insufficient_evidence: true`, `citations: []`, explicit insufficient-evidence refusal returned by live `gemini-3.5-flash-lite`.
+   - **Quota Telemetry (`GET /api/v1/usage/quota`):** `model: "gemini-3.5-flash-lite"`, `rpm_used: 2`, `rpd_used: 2`, `tpm_used: 2769`, `cache_hit_rate: 0.25`.
+2. **Defects Caught & Fixed (`fix/phase3-chat-ordering-llm-session`):**
+   - **Message timestamp ties (`backend/app/api/v1/chat.py`):** On Windows, `datetime.now(timezone.utc)` produced identical microsecond timestamps for `user` and `assistant` message pairs on `4/4` live PostgreSQL turns, making `ORDER BY created_at` ambiguous. Enforced `now_asst >= now_user + 1us` and deterministic secondary `Message.role` ordering tiebreakers.
+   - **Per-request SQLAlchemy engine/pool creation (`backend/app/db/session.py`):** Cached pooled `Engine` per URL via `_get_cached_engine` so `get_session_factory()` does not leak a fresh connection pool per HTTP request.
+   - **Empty Gemini response masking & untested fallback (`backend/app/services/llm_service.py`):** `GoogleGenAITransport` now raises `AppError("GEMINI_UPSTREAM_ERROR", status_code=502)` when `response.text` is empty/`None` (and `GeminiClient` logs `502` usage) instead of masquerading as `INSUFFICIENT_EVIDENCE`; added unit tests covering `enable_fallback=True` (`gemini-3.1-flash-lite`), empty `response.text`, cached engine pooling, and strict `user -> assistant` message ordering.
 
 **VERDICT: PASS**
