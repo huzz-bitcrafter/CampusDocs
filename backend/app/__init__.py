@@ -1,0 +1,1 @@
+"""CampusDocs FastAPI backend package."""

@@ -1,0 +1,153 @@
+{
+  "poc1_extraction": [
+    {
+      "file": "CampusDocs_Development_Roadmap_Guide.pdf",
+      "sha256": "a06ccab87515917f",
+      "pages": 15,
+      "non_empty_pages": 15,
+      "non_empty_pct": 100.0,
+      "status": "ready"
+    },
+    {
+      "file": "CampusDocs_Project_Progress_Report.pdf",
+      "sha256": "e2345f95f9716f6a",
+      "pages": 6,
+      "non_empty_pages": 6,
+      "non_empty_pct": 100.0,
+      "status": "ready"
+    },
+    {
+      "file": "digital_electronics_isol_probe.pdf",
+      "sha256": "8ddcd817e3510e80",
+      "pages": 1,
+      "non_empty_pages": 1,
+      "non_empty_pct": 100.0,
+      "status": "ready"
+    }
+  ],
+  "poc1_negative_codes": {
+    "encrypted": "PDF_ENCRYPTED",
+    "scanned": "PDF_SCANNED_NO_TEXT",
+    "blank": "PDF_EMPTY"
+  },
+  "poc2_variants": {
+    "900_120": {
+      "total_chunks": 59,
+      "ws_a_chunks": 58,
+      "ws_b_chunks": 1,
+      "vector_dim": 384,
+      "max_norm_err": 0.0,
+      "embed_total_ms": 1417.0,
+      "ms_per_chunk": 24.02,
+      "same_topic_sim": 0.1207,
+      "cross_topic_sim": -0.0038
+    },
+    "600_100": {
+      "total_chunks": 88,
+      "ws_a_chunks": 87,
+      "ws_b_chunks": 1,
+      "vector_dim": 384,
+      "max_norm_err": 0.0,
+      "embed_total_ms": 2132.7,
+      "ms_per_chunk": 24.24,
+      "same_topic_sim": 0.1166,
+      "cross_topic_sim": -0.0038
+    }
+  },
+  "poc3_retrieval": {
+    "900_120": {
+      "avg_query_ms": 17.43,
+      "multi_doc_queries": 2,
+      "queries": [
+        {
+          "query": "What is the technology stack proposed for CampusDocs?",
+          "top_score": 0.5549,
+          "distinct_docs": 2,
+          "sources": [
+            "CampusDocs_Development_Roadmap_Guide.pdf p.1",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+            "CampusDocs_Project_Progress_Report.pdf p.1",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.6",
+            "CampusDocs_Project_Progress_Report.pdf p.2"
+          ]
+        },
+        {
+          "query": "What are the proof-of-concept tests POC-1 through POC-8?",
+          "top_score": 0.4562,
+          "distinct_docs": 1,
+          "sources": [
+            "CampusDocs_Development_Roadmap_Guide.pdf p.9",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.12",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.2",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.11",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.5"
+          ]
+        },
+        {
+          "query": "How does CampusDocs prevent cross-workspace leakage?",
+          "top_score": 0.6149,
+          "distinct_docs": 2,
+          "sources": [
+            "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.11",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.8",
+            "CampusDocs_Project_Progress_Report.pdf p.2",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.6"
+          ]
+        }
+      ]
+    },
+    "600_100": {
+      "avg_query_ms": 15.33,
+      "multi_doc_queries": 2,
+      "queries": [
+        {
+          "query": "What is the technology stack proposed for CampusDocs?",
+          "top_score": 0.6443,
+          "distinct_docs": 2,
+          "sources": [
+            "CampusDocs_Project_Progress_Report.pdf p.5",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.1",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.6",
+            "CampusDocs_Project_Progress_Report.pdf p.1"
+          ]
+        },
+        {
+          "query": "What are the proof-of-concept tests POC-1 through POC-8?",
+          "top_score": 0.676,
+          "distinct_docs": 1,
+          "sources": [
+            "CampusDocs_Development_Roadmap_Guide.pdf p.9",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.12",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.13",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.11",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.12"
+          ]
+        },
+        {
+          "query": "How does CampusDocs prevent cross-workspace leakage?",
+          "top_score": 0.5547,
+          "distinct_docs": 2,
+          "sources": [
+            "CampusDocs_Development_Roadmap_Guide.pdf p.7",
+            "CampusDocs_Project_Progress_Report.pdf p.2",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.11",
+            "CampusDocs_Development_Roadmap_Guide.pdf p.8",
+            "CampusDocs_Project_Progress_Report.pdf p.5"
+          ]
+        }
+      ]
+    }
+  },
+  "isolation_probe": {
+    "unfiltered_returned_ws_b": true,
+    "filtered_ws_a_leaks_from_b": 0
+  },
+  "oos_precheck": {
+    "query": "Who won the ICC Cricket World Cup 2023?",
+    "top_similarity": 0.1957
+  },
+  "poc4_status": "SKIPPED_BY_FLAG",
+  "poc4_outputs": []
+}
