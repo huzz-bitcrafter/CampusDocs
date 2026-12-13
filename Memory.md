@@ -27,10 +27,11 @@
 - [x] Phase 3 T6 (`phase3/retrieval-scoping`, PR #10 `0f7689f`): Hardened `VectorService.query_workspace` + `get_active_document_ids` (`status IN ('ready', 'low_quality_warning') AND is_selected=True`), enforcing `WORKSPACE_FORBIDDEN` / `NO_ACTIVE_SOURCES`, AST direct-query guard, and cross-workspace ID bypass rejection; `27/27` pytest passing.
 - [x] Phase 3 T7 (`phase3/gemini-client`, PR #11 `c1babe6`): Implemented `GeminiClient` + `SlidingWindowRateLimiter` in `llm_service.py` (RPM/TPM sliding window, 3-retry `1s->2s->4s` + jitter backoff honoring `Retry-After`, 5000-char/4-turn prompt cap, `messages.query_cache_key` caching + Alembic migration `cece6c217eb6`, `api_usage_logs` telemetry); stubbed-transport unit suite `31/31` pytest passing.
 - [x] Phase 3 T8 (`phase3/rag-citation-validator`, PR #12 `6031f1e`): Implemented `RagService` + `CitationValidator` (`[n]` metadata mapping, fabricated-marker stripping, `MIN_SIMILARITY_THRESHOLD=0.25` refusal precheck, `selected_context` Explain/Summarise/Key Points variants) + REA evidence audit (`docs/poc/t8_rag_citation_audit.md`); `34/34` pytest passing.
-- [x] Phase 3 T9 (`phase3/conversations-query`): Added `backend/app/schemas/chat.py`, `backend/app/api/v1/chat.py` (`GET/POST/DELETE /conversations`, `GET /messages`, `POST /query` returning nested `{user_message, assistant_message, cached}`), auto-titling, and `test_rag_pipeline.py`; `35/35` pytest passing.
+- [x] Phase 3 T9 (`phase3/conversations-query`, PR #13 `f8c6e05`): Added `backend/app/schemas/chat.py`, `backend/app/api/v1/chat.py` (`GET/POST/DELETE /conversations`, `GET /messages`, `POST /query` returning nested `{user_message, assistant_message, cached}`), auto-titling, and `test_rag_pipeline.py`; `35/35` pytest passing.
+- [x] Phase 3 T10 (`phase3/usage-quota`): Wired `GET /api/v1/usage/quota` to `api_usage_logs`, `SlidingWindowRateLimiter` live snapshot, and real `cache_hit_rate` computed from `messages`; `36/36` pytest passing.
 
 ## In progress
-- [ ] Phase 3 tasks T10–T12 (`usage-quota` -> `vitest-raglogic` -> `poc4-poc6-live`).
+- [ ] Phase 3 tasks T11–T12 (`vitest-raglogic` -> `poc4-poc6-live`) followed by spec contract sync & final `Memory.md` report.
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
