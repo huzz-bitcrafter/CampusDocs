@@ -4,9 +4,9 @@
 
 ## Current state
 - **Active Phase / Week:** Phase 1 — W1 (30 Nov – 6 Dec 2026 window)
-- **Repository Status:** Monorepo consolidated under `C:\Users\User\Desktop\3skills Projects\3skill Project 1\CampusDocs` (`frontend/`, `backend/`, `scripts/`, `docs/`, `data/`). Specs synced against shipped frontend contracts.
-- **Demo Readiness:** Frontend SPA cleaned and verified (48 files under `frontend/src/`, `npm run lint` + `npm run build` + `ragLogic.test.ts` running); Phase 1 walking skeleton and Phase 2 FastAPI scaffold next in queue.
-- **Known Blockers:** Pending user inputs for: (1) GitHub remote URL & git push authentication, (2) `GEMINI_API_KEY` for live `POC-4` Gemini execution, (3) PostgreSQL `DATABASE_URL` (no local PostgreSQL server detected), (4) confirmation before deleting `C:\Users\User\Downloads\campusdocs`.
+- **Repository Status:** Published private GitHub repository [`https://github.com/huzz-bitcrafter/CampusDocs`](https://github.com/huzz-bitcrafter/CampusDocs) (`PRIVATE`). Branches on remote: `main` (`e3111cb` via PR #1), `phase1/walking-skeleton` (`69df27d`), `phase2/backend-scaffold` (`516fe6c`). Solo-mode branch protection active on `main`.
+- **Demo Readiness:** Frontend SPA cleaned and verified (48 files under `frontend/src/`, `tsc --noEmit` 0 errors, `vite build` clean, `7/7` `ragLogic.test.ts` passing, `0` secrets); Phase 1 walking skeleton (`POC-1..3` + `POC-5` probe) and Phase 2 FastAPI scaffold (`12/12` `pytest` passing) live on `phase1/walking-skeleton` and `phase2/backend-scaffold`.
+- **Known Blockers:** Pending manual user steps: (1) Populate root `.env` from `.env.example` with `GEMINI_API_KEY`, PostgreSQL `DATABASE_URL`, and `JWT_SECRET_KEY` (>= 48 chars) (Manual Step M3), (2) Confirm deletion of original `C:\Users\User\Downloads\campusdocs\` folder (Manual Step M5), (3) Drop 4 real academic PDFs into `tests/fixtures/pdf/` for full 7-fixture `POC-1..4` verification.
 
 ## Completed
 - [x] Planning document set produced from Guide + Report + mockups + `[REA-1]`–`[REA-3]` (`PRD.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Rules.md`)
@@ -14,9 +14,13 @@
 - [x] Spec sync pack archived in `docs/specs/_sync/` and applied to `Design.md`, `Architecture.md`, `PRD.md`, `Phases.md`, and `Rules.md` (with `src/index.css` and `src/api/client.ts` contract reconciliation)
 - [x] Step 1: Reorganized `PRD and Assets/` into `docs/specs/`, `docs/assets/mockups/`, `docs/assets/diagrams/`, `docs/source-reports/`
 - [x] Step 2: Merged AI Studio export into `frontend/`, deleted AI Studio leftovers (`metadata.json`, `bun.lock`, `.aistudio/`, 15 duplicate/temp `public/assets/aistudio/` files), preserved 2 unique artifacts in `docs/research/`, cleaned `vite.config.ts`, `package.json`, `tsconfig.json`, `README.md`
+- [x] Local Kickoff Steps 4–6 (`phase1/walking-skeleton` @ `48082be`, `69df27d`; `phase2/backend-scaffold` @ `984a72a`, `6f71d05`, `516fe6c`): verified `POC-1..3` + `POC-5` isolation probe (`scripts/extract_pdf.py --skip-llm`), scaffolded FastAPI core/models/schemas/services/v1 routes, and verified `12/12` `pytest` passing.
+- [x] Repo Publication (2026-12-13): Created private GitHub repo `https://github.com/huzz-bitcrafter/CampusDocs` (`PRIVATE`), pushed `main` (`ae72dac`), `phase1/walking-skeleton` (`69df27d`), `phase2/backend-scaffold` (`516fe6c`), and `docs/repo-publication` (`b4def7a`).
+- [x] Placed publication docs & spec rules (`docs/repo-publication` `b4def7a` -> merged into `main` via PR #1 `https://github.com/huzz-bitcrafter/CampusDocs/pull/1`, merge SHA `e3111cb`): replaced root `README.md` (with `http://localhost:5173` port fix), placed `docs/operations/CampusDocs_Backend_Operations_Guide.md` and `docs/operations/CampusDocs_Verification_Report.md`, and added `Rules.md §5.1` solo-mode & `ae72dac` baseline notes (Contradictions C3 & C4).
+- [x] Configured `main` solo-mode branch protection via GitHub API (`required_approving_review_count: 0`, `enforce_admins: false`, `allow_force_pushes: false`, `allow_deletions: false`).
 
 ## In progress
-- [ ] Step 2 verification (`npm install`, `npm run lint`, `npm run build`, `ragLogic.test.ts`, secret scan) -> Step 4 Git baseline -> Step 5 Phase 1 POC-1..4 -> Step 6 Phase 2 FastAPI scaffold
+- [ ] Awaiting Manual Steps M3 (`.env` secrets) and M5 (confirm deletion of `C:\Users\User\Downloads\campusdocs\`) before Prompt 2 backend build.
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
@@ -41,12 +45,15 @@
 - After every retrieval/RAG edit, re-run the `POC-5` / `POC-4` / `POC-6` regression gates (`Rules.md` §4.3).
 
 ## Next up
-1. Finish Step 2 frontend verification, Step 4 Git baseline, Step 5 `scripts/extract_pdf.py` (`POC-1`–`POC-4`), and Step 6 Phase 2 FastAPI scaffold.
-2. Obtain `GEMINI_API_KEY`, PostgreSQL `DATABASE_URL`, and GitHub repo URL to complete live `POC-4` and push `main` + feature branches.
+1. Prompt 2 (backend build) prerequisites: populate root `.env` from `.env.example` with `GEMINI_API_KEY`, PostgreSQL `DATABASE_URL`, and `JWT_SECRET_KEY` (Manual Step M3), then run Alembic bring-up (`alembic init` / initial migration + `alembic upgrade head`).
+2. Confirm deletion of `C:\Users\User\Downloads\campusdocs\` (Manual Step M5) and execute live `POC-4` Gemini verification (`scripts/extract_pdf.py`).
+3. Continue Phase 2/3 backend implementation on feature branches per `Rules.md §5.4`.
 
 ## Gotchas
 - Windows: paths contain spaces (`3skills Projects\3skill Project 1`) — ALWAYS quote them in PowerShell.
 - Parent directory `3skill Project 1` has its own `.git` (`CampusDocs` has 0 tracked files there); keep CampusDocs's own `.git` strictly inside `CampusDocs/`.
+- GitHub CLI (`gh.exe`) is installed at `C:\Program Files\GitHub CLI\gh.exe`; if a pre-existing shell's `PATH` misses it, prepend `C:\Program Files\GitHub CLI`.
+- Git for Windows uses `http.sslbackend=schannel` by default, which fails with `SEC_E_UNTRUSTED_ROOT` behind the Antigravity local HTTPS proxy; pass `-c http.sslBackend=openssl` (or `GIT_CONFIG_COUNT=1` / `http.sslBackend=openssl`) so Git honors `GIT_SSL_CAINFO`.
 - ChromaDB filter must always inject `workspace_id` (`where={"$and": [{"workspace_id": wid}, {"document_id": {"$in": active_ids}}]}`) — direct `collection.query()` from routes is forbidden.
 - `WorkspaceHeroBanner.tsx` renders `<img src={workspace.cover_image_url!} />`: when wiring live auth in Phase 4, fetch protected cover blobs with Bearer auth or short-lived signed tokens rather than relying on unauthenticated `<img>` requests.
 - Gemini free-tier: expect `429`s; always via `GeminiClient` with sliding-window limiter + bounded backoff + cache; never fabricate answers when quota is exhausted.
