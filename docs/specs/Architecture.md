@@ -225,8 +225,10 @@ sequenceDiagram
 | **Relational DB** | PostgreSQL (+ SQLAlchemy / Alembic) | Report Table 2 | ACID persistence for users, workspaces, document status, page text, conversations, media jobs, and quota logs. |
 | **Authentication** | JWT (HS256) or HTTP-only Cookie Session | Report Table 2; Guide §2 | Stateless/session user scoping protecting all workspace, document, and media endpoints. |
 | **Voice I/O** | Browser `SpeechRecognition` & `SpeechSynthesis` | Report Table 2; POC-7 | Zero-cost, low-latency browser speech input and interruptible TTS playback with offline audio output support. |
-| **Video Assembly** | Python (`Pillow`/`Playwright` slides + server TTS) + FFmpeg | Report Table 2; POC-8 | Deterministic slide-and-narration MP4 compilation grounded strictly in retrieved passages. |
+| **Video Assembly** | Python (`Pillow` slides + server TTS) + FFmpeg | Report Table 2; POC-8; Rules §1.1 | Deterministic slide-and-narration MP4 compilation grounded strictly in retrieved passages. |
 | **Deployment** | Vercel (Frontend) + Python Backend Host (Render/Railway/VPS) | Report Table 2 | Clean separation between static React SPA edge hosting and stateful FastAPI/ChromaDB/FFmpeg runtime. |
+
+> **Phase 6 Deployment Note:** Ephemeral hosts wipe local container storage on redeploy and therefore require a persistent disk/volume mounted for `data/` (uploads, media, and ChromaDB) — final hosting/volume configuration is deferred to Phase 6.
 
 ---
 
@@ -370,7 +372,7 @@ data/
 
 ## 8. REST API Surface (`/api/v1`)
 
-All non-auth endpoints require a valid authenticated user (`Authorization: Bearer <jwt>`) and verify `workspace.user_id == current_user.id` before touching data *(OQ#4 resolved to JWT Bearer HS256)*.
+All non-auth endpoints require a valid authenticated user (`Authorization: Bearer <jwt>`) and verify `workspace.user_id == current_user.id` before touching data *(OQ#4 resolved to JWT Bearer HS256)*. Browser-linked streaming endpoints (`GET …/documents/{did}/file`, `GET …/media?asset=cover`, `GET …/media/{aid}/download`) also accept `?access_token=<jwt>` query auth.
 
 | Method & Path | Purpose | Request Payload | Response Payload (Success) |
 | :--- | :--- | :--- | :--- |
@@ -379,16 +381,16 @@ All non-auth endpoints require a valid authenticated user (`Authorization: Beare
 | `POST /api/v1/auth/refresh` | Rotate refresh token (`OQ#4`) | `{refresh_token}` | `200`: `{user, access_token, refresh_token}` |
 | `POST /api/v1/auth/logout` | End session / revoke token | `{}` | `204 No Content` |
 | `GET /api/v1/auth/me` | Current user profile | — | `200`: `{id, email, full_name, department?, semester?, created_at}` |
-| `GET /api/v1/workspaces` | List user's workspaces | — | `200`: `[{id, user_id, name, subject_code, description, doc_count, max_docs, cover_image_url, use_custom_summary, custom_summary, created_at, updated_at}]` |
-| `POST /api/v1/workspaces` | Create subject workspace | `{name, subject_code, description?}` | `201`: `Workspace` |
-| `PATCH /api/v1/workspaces/{wid}` | Rename / update workspace / pinned-summary toggle | `{name?, subject_code?, description?, cover_image_url?, use_custom_summary?, custom_summary?}` | `200`: updated `Workspace` |
+| `GET /api/v1/workspaces` | List user's workspaces | — | `200`: `[{id, user_id, name, subject_code, description, doc_count, max_docs, icon?, is_featured?, is_archived?, publisher?, cover_variant?, linked_workspace_id?, cover_image_url?, use_custom_summary?, custom_summary?, created_at, updated_at}]` |
+| `POST /api/v1/workspaces` | Create subject workspace | `{name, subject_code, description?, icon?}` | `201`: `Workspace` |
+| `PATCH /api/v1/workspaces/{wid}` | Rename / update workspace / customization fields | `{name?, subject_code?, description?, icon?, is_featured?, is_archived?, publisher?, cover_variant?, linked_workspace_id?, cover_image_url?, use_custom_summary?, custom_summary?}` | `200`: updated `Workspace` |
 | `DELETE /api/v1/workspaces/{wid}` | Delete workspace + files + vectors | — | `204 No Content` |
 | `POST /api/v1/workspaces/{wid}/cover` | Upload/replace private workspace cover image (`Design.md §5.7`) | `multipart/form-data` (`file`: PNG/JPG/WebP, `<= 5 MB`, magic-byte validated) | `200`: `{cover_image_url}` |
-| `GET /api/v1/workspaces/{wid}/media` | List workspace media artifacts OR stream cover asset | Query: none (`MediaArtifact[]`) · `?asset=cover` (cover image stream) · `?artifact_id={aid}` (artifact stream) | `200` default: `MediaArtifact[]` (matches `client.ts:getMediaArtifacts`) · binary stream (`image/*` / `video/mp4`) when `asset` or `artifact_id` query is set |
+| `GET /api/v1/workspaces/{wid}/media` | List workspace media artifacts OR stream cover/artifact | Query: none (`MediaArtifact[]`) · `?asset=cover` (cover image stream) · `?artifact_id={aid}` (artifact stream); accepts Bearer or `?access_token=` | `200` default: `MediaArtifact[]` (matches `client.ts:getMediaArtifacts`) · binary stream (`image/*` / `video/mp4`) when `asset` or `artifact_id` query is set |
 | `GET /api/v1/workspaces/{wid}/documents` | List PDFs & ingestion status | Query: `?q=&status=` | `200`: `[{id, workspace_id, original_filename, file_size_bytes, page_count, status, indexing_progress?, is_selected, error_code, error_message, chunk_count, created_at, indexed_at}]` |
 | `POST /api/v1/workspaces/{wid}/documents` | Upload 1+ PDFs & trigger indexing | `multipart/form-data` (`files`) | `202`: `{uploaded: [...], rejected: [{filename, error_code, error_message}]}` |
 | `PATCH /api/v1/workspaces/{wid}/documents/{did}` | Toggle active source inclusion `[REA-1]` | `{is_selected: bool}` | `200`: updated `DocumentItem` |
-| `GET /api/v1/workspaces/{wid}/documents/{did}/file` | Authenticated PDF stream for viewer | — | `200`: `application/pdf` stream |
+| `GET /api/v1/workspaces/{wid}/documents/{did}/file` | Authenticated PDF stream for viewer (`Bearer` or `?access_token=`) | — | `200`: `application/pdf` stream |
 | `GET /api/v1/workspaces/{wid}/documents/{did}/pages/{page}` | Fetch cleaned page text & flag | — | `200`: `{document_id, file_name, page_number, total_pages, section_title, course_header, quality_flag, cleaned_text, paragraphs}` |
 | `DELETE /api/v1/workspaces/{wid}/documents/{did}` | Delete PDF from DB, disk & ChromaDB | — | `204 No Content` |
 | `GET /api/v1/workspaces/{wid}/conversations` | List workspace conversations | Query: `?q=` | `200`: `[{id, workspace_id, title, created_at, updated_at}]` |
@@ -406,5 +408,5 @@ All non-auth endpoints require a valid authenticated user (`Authorization: Beare
 > **Frontend Contract Sync (Audited against `frontend/src/api/client.ts` & `frontend/src/types/api.ts`):**
 > (a) `POST /conversations/{cid}/query` returns the exact `QueryResponse` envelope `{user_message, assistant_message, cached}` mirroring the TS `Message` interface (`id`, `conversation_id`, `role`, `input_mode`, `content`, `citations`, `insufficient_evidence`, `cached`, `created_at`).
 > (b) `POST /explainer-videos` accepts `{topic, message_id?}` (not `conversation_id`) and returns a `MediaArtifact` (`id`, `pipeline_step`, `storyboard`, etc.).
-> (c) `GET /workspaces/{wid}/media` with no `?asset` parameter returns `MediaArtifact[]` directly (per `client.ts:getMediaArtifacts`); passing `?asset=cover` streams the private cover image (`cover_image_url = "/api/v1/workspaces/{wid}/media?asset=cover"` — note: Phase 4 live wiring must fetch protected cover blobs with Bearer auth or short-lived media tokens since plain `<img>` tags do not send `Authorization` headers).
+> (c) `GET /workspaces/{wid}/media` with no `?asset` parameter returns `MediaArtifact[]` directly (per `client.ts:getMediaArtifacts`); passing `?asset=cover` streams the private cover image (`cover_image_url = "/api/v1/workspaces/{wid}/media?asset=cover"`). Streaming routes (`GET …/documents/{did}/file`, `GET …/media?asset=cover`, `GET …/media/{aid}/download`) accept `?access_token=<jwt>` in addition to `Authorization: Bearer <jwt>` so bare browser `<img>`, `<video>`, and PDF viewer URLs authenticate cleanly.
 > (d) `POST /workspaces/{wid}/documents` reads the `files` multipart field name (`form.append('files', file)`).
