@@ -33,8 +33,12 @@ SYSTEM_GROUNDED_INSTRUCTION = (
     "Answer ONLY using facts directly supported by the provided numbered sources. "
     "Attach inline numeric citations like [1] or [2] matching the source numbers for every factual claim. "
     "Never invent filenames, page numbers, or citation numbers outside the provided sources. "
-    "If the provided sources do not contain sufficient evidence to answer the question, respond ONLY with: "
-    "INSUFFICIENT_EVIDENCE."
+    "Whenever <sources> contain definitions, formulas, steps, mechanisms, or partial facts directly relevant "
+    "to the student's question, synthesize a clear grounded answer from those sources with [n] citations "
+    "(explicitly noting if a specific requested detail is omitted rather than extrapolating). "
+    "For broad study-overview requests (summarizing concepts, listing key formulas/definitions, or exam/viva topics) "
+    "scoped to the active workspace without introducing an unrelated external topic, summarize directly from <sources>. "
+    "Respond ONLY with INSUFFICIENT_EVIDENCE when the core subject or named topic of the question is absent from <sources>."
 )
 
 

@@ -45,6 +45,28 @@ _ACTION_INSTRUCTIONS: dict[str, str] = {
     ),
 }
 
+_OVERVIEW_QUERY_RE = re.compile(
+    r"\b("
+    r"summarize|summarise|summary|overview|syllabus|high[- ]?yield|"
+    r"key formulas?|formulas? and definitions?|definitions? and (?:exact )?page citations?|"
+    r"exam concepts?|exam definitions?|conceptual mistakes?|viva questions?|main concepts?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _is_overview_query(question: str) -> bool:
+    return bool(_OVERVIEW_QUERY_RE.search(question or ""))
+
+
+def _doc_stem_keywords(docs: list[Document]) -> str:
+    tokens: list[str] = []
+    for doc in docs[:6]:
+        stem = re.sub(r"[^A-Za-z0-9]+", " ", doc.original_filename.rsplit(".", 1)[0]).strip()
+        if stem:
+            tokens.append(stem)
+    return " ".join(tokens)
+
 
 @dataclass
 class CitationValidationResult:
@@ -249,9 +271,17 @@ class RagService:
                 best_similarity=1.0,
             )
 
+        is_overview = _is_overview_query(question) and not (
+            selected_context and selected_context.get("excerpt")
+        )
         retrieval_query = question.strip()
         if selected_context and selected_context.get("excerpt"):
             retrieval_query = f"{retrieval_query} {str(selected_context['excerpt']).strip()}".strip()
+        elif is_overview:
+            # Anchor workspace-overview prompts (formulas, summary, viva) to active source subjects
+            # so dense retrieval surfaces core definitions rather than failing vocabulary mismatch.
+            doc_hints = _doc_stem_keywords(active_docs)
+            retrieval_query = f"{retrieval_query} {doc_hints} formulas definitions equations theorems concepts".strip()
 
         q_embedding = self.embedding_service.embed_query(retrieval_query)
         hits = self.vector_service.query_workspace(
@@ -262,7 +292,7 @@ class RagService:
         )
 
         best_similarity = float(hits[0]["similarity"]) if hits else 0.0
-        if not hits or best_similarity < self.settings.MIN_SIMILARITY_THRESHOLD:
+        if not hits or (best_similarity < self.settings.MIN_SIMILARITY_THRESHOLD and not is_overview):
             return RagQueryResult(
                 answer=INSUFFICIENT_EVIDENCE_MESSAGE,
                 citations=[],
