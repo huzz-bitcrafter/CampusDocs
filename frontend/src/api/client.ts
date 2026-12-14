@@ -433,17 +433,22 @@ export const apiClient = {
         );
   },
 
-  // Audio Overview & Explainer Videos
+  // Audio Overview & Explainer Videos (Phase 5 endpoints; degrade gracefully in Phase 4 live mode)
   async generateAudioOverview(
     workspaceId: string,
     messageId: string
   ): Promise<AudioOverviewPayload> {
-    return USE_MOCK_API
-      ? mockAdapter.generateAudioOverview(workspaceId, messageId)
-      : requestJson<AudioOverviewPayload>(
-          `/workspaces/${workspaceId}/messages/${messageId}/audio-overview`,
-          { method: 'POST', body: '{}' }
-        );
+    if (!USE_MOCK_API) {
+      throw new CampusDocsApiError(
+        {
+          code: 'VIDEO_FFMPEG_FAILED',
+          message: 'Audio Overview generation will be available in Phase 5.',
+          details: { available_in_phase: 5, feature: 'audio_overview' },
+        },
+        501
+      );
+    }
+    return mockAdapter.generateAudioOverview(workspaceId, messageId);
   },
 
   async getMediaArtifacts(workspaceId: string): Promise<MediaArtifact[]> {
@@ -457,18 +462,31 @@ export const apiClient = {
     topic: string,
     messageId?: string | null
   ): Promise<MediaArtifact> {
-    return USE_MOCK_API
-      ? mockAdapter.createExplainerVideo(workspaceId, topic, messageId)
-      : requestJson<MediaArtifact>(`/workspaces/${workspaceId}/explainer-videos`, {
-          method: 'POST',
-          body: JSON.stringify({ topic, message_id: messageId }),
-        });
+    if (!USE_MOCK_API) {
+      throw new CampusDocsApiError(
+        {
+          code: 'VIDEO_FFMPEG_FAILED',
+          message: 'Explainer Video generation will be available in Phase 5.',
+          details: { available_in_phase: 5, feature: 'explainer_video' },
+        },
+        501
+      );
+    }
+    return mockAdapter.createExplainerVideo(workspaceId, topic, messageId);
   },
 
   async getMediaArtifact(workspaceId: string, artifactId: string): Promise<MediaArtifact> {
-    return USE_MOCK_API
-      ? mockAdapter.getMediaArtifact(workspaceId, artifactId)
-      : requestJson<MediaArtifact>(`/workspaces/${workspaceId}/media/${artifactId}`);
+    if (!USE_MOCK_API) {
+      throw new CampusDocsApiError(
+        {
+          code: 'VIDEO_FFMPEG_FAILED',
+          message: 'Media artifact inspection will be available in Phase 5.',
+          details: { available_in_phase: 5, feature: 'media_artifact' },
+        },
+        501
+      );
+    }
+    return mockAdapter.getMediaArtifact(workspaceId, artifactId);
   },
 
   getMediaDownloadUrl(workspaceId: string, artifactId: string): string {

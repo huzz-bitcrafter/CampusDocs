@@ -125,3 +125,19 @@ Executed in disposable scratch workspace `T4 Upload Probe` (`T4UP01`, leaving `G
   - **429 `GEMINI_RATE_LIMITED`:** Injected HTTP `429` (`{error: {code: "GEMINI_RATE_LIMITED", message, details: {retry_after_seconds: 15}}}`) via `apiClient.queryConversation` (`fetch` mock) and verified `ChatPanel` renders the `role="alert"` cooldown banner (`"Gemini Free-Tier Rate Limit (429)"`, `"GEMINI_RATE_LIMITED"`, `"Auto-retrying in 15s"`).
   - **502 `GEMINI_UPSTREAM_ERROR`:** Injected HTTP `502` (`{error: {code: "GEMINI_UPSTREAM_ERROR", message}}`) via `apiClient.queryConversation` with `input_mode: "voice"` and asserted friendly error message mapping without activating the 429 cooldown banner, plus verified `input_mode: "voice"` JSON serialization and `[n]` citation stripping (`content.replace(/\[\d+\]/g, "")`).
 - **Gates:** `pytest -q` → **42 passed**; `npm run lint` → **0 errors**; `npm run test` → **14 passed** (3 test files).
+
+---
+
+## T7 — Live Quota Telemetry & Phase-5 Media Graceful Degradation (`phase4/quota-media`, PR #27)
+
+### 1. Live Quota Display (`Settings & Diagnostics`)
+- Verified `GET /api/v1/usage/quota` → **`200 OK`** (`{"model":"gemini-3.5-flash-lite","tier":"Free Tier","rpm_used":0,"rpm_limit":15,"rpd_used":24,"rpd_limit":1500,"tpm_used":0,"tpm_limit":250000,"cache_hit_rate":0.0625,"last_429_at":null}`) and `GET /api/v1/health` → **`200 OK`**.
+- `SettingsModal` displays live telemetry: `gemini-3.5-flash-lite · Free Tier`, `Requests / Minute (RPM): 0 / 15`, `Requests / Day (RPD): 24 / 1500`, `Response Cache Hit Rate: 6% saved`, and `LIVE FASTAPI / DB: connected · ChromaDB: connected · FFmpeg: available`. *(Contract note: backend returns `tpm_used`/`tpm_limit`, while frozen `SettingsModal.tsx` displays RPM/RPD/cache hit rate without a separate TPM row.)*
+
+### 2. Phase-5 Audio Overview & Explainer Video Graceful Degradation (`client.ts`)
+- Guarded `generateAudioOverview`, `createExplainerVideo`, and `getMediaArtifact` inside `frontend/src/api/client.ts` when `!USE_MOCK_API` to reject cleanly with a `"will be available in Phase 5."` `CampusDocsApiError` before issuing HTTP requests, while keeping `getMediaArtifacts` (`GET /workspaces/{wid}/media` → `200 OK`) live.
+- Verified in live Chrome (`e2709413` on `CS302`):
+  - Clicking per-message **Audio Overview** displayed toast `"Audio Overview generation will be available in Phase 5."` with **0 HTTP `404` requests** (`235` requests before/after).
+  - Opening **Explainer Video Studio** (`StudioDrawer`) and clicking `Create` (both manual topic and per-message prefill) displayed toast `"Explainer Video generation will be available in Phase 5."`, kept `StudioDrawer` visible/responsive, and fired **0 HTTP `404` requests** (`0` uncaught JS console errors).
+- Updated `docs/poc/phase4_contract_audit.md` and added live-mode assertions to `frontend/src/api/client.test.ts`.
+- **Gates:** `pytest -q` → **42 passed**; `npm run lint` → **0 errors**; `npm run test` → **15 passed** (`3` files).

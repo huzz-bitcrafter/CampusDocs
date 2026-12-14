@@ -156,4 +156,43 @@ describe('apiClient live mode glue', () => {
     await expect(apiClient.me()).rejects.toMatchObject({ code: 'AUTH_UNAUTHORIZED', status: 401 });
     expect(getAuthToken()).toBeNull();
   });
+
+  it('degrades Phase-5 audio/video generation gracefully in live mode without 404 requests while keeping /media and /usage/quota live', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/usage/quota')) {
+        return new Response(
+          JSON.stringify({
+            model: 'gemini-3.5-flash-lite',
+            tier: 'Free Tier',
+            rpm_used: 1,
+            rpm_limit: 15,
+            rpd_used: 12,
+            rpd_limit: 1500,
+            tpm_used: 420,
+            tpm_limit: 250000,
+            cache_hit_rate: 0.25,
+            last_429_at: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient, setAuthToken } = await import('./client');
+    setAuthToken('jwt-t7');
+
+    const quota = await apiClient.getQuota();
+    expect(quota.model).toBe('gemini-3.5-flash-lite');
+    const media = await apiClient.getMediaArtifacts('ws1');
+    expect(media).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await expect(apiClient.generateAudioOverview('ws1', 'msg1')).rejects.toThrow(/available in Phase 5/);
+    await expect(apiClient.createExplainerVideo('ws1', 'TCP Reno')).rejects.toThrow(/available in Phase 5/);
+    await expect(apiClient.getMediaArtifact('ws1', 'art1')).rejects.toThrow(/available in Phase 5/);
+    // Zero extra HTTP calls emitted for unimplemented Phase-5 endpoints
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
