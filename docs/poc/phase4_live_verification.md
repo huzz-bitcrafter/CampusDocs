@@ -108,3 +108,20 @@ Executed in disposable scratch workspace `T4 Upload Probe` (`T4UP01`, leaving `G
    - UI state: `PdfViewerPane` jumped across documents/pages to **`Unit4_Deadlocks_Bankers.pdf · Page 3 of 4`** (`4.3 Resource-Request Algorithm & RAG Cycle vs Knot`) and rendered the top citation highlight banner (`[3] p. 3` + excerpt + **`Clear citation highlight`** button, which dismissed cleanly on click).
 3. **`Raw PDF` `?access_token=` tab:** Verified `Raw PDF` `<a target="_blank">` href points to `GET .../documents/.../file?access_token=<jwt>`; opened in Chrome PDF viewer (`200 application/pdf`, `content-disposition: inline; filename="Unit4_Deadlocks_Bankers.pdf"`), rendering `1 / 4` pages cleanly.
 4. **SelectionQuickBar `Explain` grounded query:** Created scratch conversation `6e5aa6fc-3dca-4901-a339-f0ea7d2fe4d3`, toggled `"Select text on PDF page"` → floating `SelectionQuickBar` (`Explain | Summarise | Key Points`) opened → clicked **`Explain`** → `POST .../query` (`200 OK`, carrying `selected_context` `{document_id, file_name, page_number: 3, excerpt, action: "Explain"}`) returned `insufficient_evidence: false` grounded explanation with clickable `[1]` citation (`Unit4_Deadlocks_Bankers.pdf · p. 3`). Deleted only scratch conversation (`DELETE 204`); `0` uncaught JS exceptions.
+
+---
+
+## T6 — Live Chat, Guardrail UI Paths & Voice Wiring (`phase4/chat-live`, PR #26)
+
+### 1. Live Chrome Chat, Cache & Guardrails (`ab2e2ab1` in `CS302`)
+- **Conversation CRUD & Search:** Typed `"Reno"` in sidebar search → filtered cleanly to `"How does TCP Reno Fast Recovery differ from..."`; clearing restored all seeded conversations. Created scratch conversation (`POST .../conversations` → `201`, id `57802bd0-486a-4ac8-b1c5-f4a3fc8f13d5`); first query auto-renamed it in the sidebar.
+- **Nested `QueryResponse` & Citation Metadata:** Submitted `"What happens in TCP Reno on 3 duplicate ACKs?"` → `POST .../query` **`200 OK`** (`user_message`, `assistant_message`, `cached: false`), rendering `[1] Unit3_TCP.pdf · p. 6` inline and footer citation chips with zero shape shims.
+- **Cache Hit Badge:** Repeated identical query → `POST .../query` **`200 OK`** returning `"cached": true`, rendering the **`· Cached hit`** badge in `ChatPanel`.
+- **Out-of-Scope Refusal Card:** Submitted `"Who won the 2023 Cricket World Cup?"` → `POST .../query` **`200 OK`** (`insufficient_evidence: true`, `citations: []`), rendering `"Not covered in your selected workspace PDFs"`, **`INSUFFICIENT_EVIDENCE`** badge, and `"Zero citations fabricated · Strict workspace grounding enforced"`.
+- **Voice UI Controls:** Confirmed ComposerBar mic button (`Start voice question`), and Settings diagnostics modal showing `SpeechRecognition (Voice Input): SUPPORTED`, `SpeechSynthesis (Audio Overviews): SUPPORTED`, and `"Auto-speak answers after voice questions"` checked (`200 /usage/quota`, `200 /health`). Deleted scratch conversation (`DELETE 204`); all 4 seeded CS302 conversations retained (`0` uncaught JS exceptions).
+
+### 2. Vitest Client-Layer Error Injection & Voice TTS Sanitization (`chatGuardrails.test.tsx`)
+- Added `frontend/src/api/chatGuardrails.test.tsx` (`*.test.tsx` allowed under frozen-UI rule):
+  - **429 `GEMINI_RATE_LIMITED`:** Injected HTTP `429` (`{error: {code: "GEMINI_RATE_LIMITED", message, details: {retry_after_seconds: 15}}}`) via `apiClient.queryConversation` (`fetch` mock) and verified `ChatPanel` renders the `role="alert"` cooldown banner (`"Gemini Free-Tier Rate Limit (429)"`, `"GEMINI_RATE_LIMITED"`, `"Auto-retrying in 15s"`).
+  - **502 `GEMINI_UPSTREAM_ERROR`:** Injected HTTP `502` (`{error: {code: "GEMINI_UPSTREAM_ERROR", message}}`) via `apiClient.queryConversation` with `input_mode: "voice"` and asserted friendly error message mapping without activating the 429 cooldown banner, plus verified `input_mode: "voice"` JSON serialization and `[n]` citation stripping (`content.replace(/\[\d+\]/g, "")`).
+- **Gates:** `pytest -q` → **42 passed**; `npm run lint` → **0 errors**; `npm run test` → **14 passed** (3 test files).
