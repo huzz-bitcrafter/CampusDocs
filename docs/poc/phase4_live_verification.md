@@ -60,3 +60,34 @@ Verified end-to-end in live Chrome via `chrome-devtools` on `http://localhost:30
 ### 3. Test Gates (`Rules.md §4.3`)
 - `pytest -v`: **42 passed in 142.01s** (includes `test_poc5_workspace_isolation_and_deletion_cleanup`, `test_citation_validator*`, `test_rag_pipeline`, `test_workspace_cascade`).
 - `npm run lint`: **0 errors**; `npm run test`: **11 passed** (`vitest`); `git diff --stat 62a7016..HEAD -- frontend/src`: **empty (0 UI files touched)**.
+
+---
+
+## T4 — Live Upload, Ingestion Pipeline & Vector Cleanup (`phase4/upload-live`, PR #24)
+
+### 1. Live Mixed-Batch Multi-File Upload (`POST /api/v1/workspaces/{wid}/documents`)
+Executed in disposable scratch workspace `T4 Upload Probe` (`T4UP01`, leaving `General Coursework`, Featured, and all seeded subject workspaces untouched):
+- **Uploaded (`202 Accepted`):** 5 PDFs (`Unit3_TCP.pdf`, `sparse_low_quality.pdf`, `encrypted_sample.pdf`, `scan_no_text.pdf`, `blank_1page.pdf`).
+- **Rejected synchronously (`rejected[]`):**
+  - `spoofed_magic.pdf` → `UNSUPPORTED_FILE_TYPE` (`"File failed %PDF- magic header verification."`)
+  - `bad_type.txt` → `UNSUPPORTED_FILE_TYPE` (`"Only PDF (.pdf) documents are supported in CampusDocs workspaces."`)
+
+### 2. Observed Background Polling State Transitions (Timestamps vs. Upload Request `t=0`)
+| File | `pending` | `extracting` (20%) | `indexing` (55%) | Terminal State | `is_selected` | Pages / Chunks |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `Unit3_TCP.pdf` | `6.865s` | `10.353s` | `11.209s` | **`ready`** (`15.891s`, 100%) | `true` | `8p` / `9 chunks` |
+| `sparse_low_quality.pdf` | `6.865s` | `19.262s` | `20.077s` | **`low_quality_warning`** (`21.893s`, 100%) | `true` | `3p` / `3 chunks` |
+| `encrypted_sample.pdf` | `6.865s` | `25.216s` | — | **`failed`** (`26.164s`, `PDF_ENCRYPTED`) | `false` | `0p` / `0 chunks` |
+| `scan_no_text.pdf` | `6.865s` | `29.479s` | — | **`failed`** (`30.283s`, `PDF_SCANNED_NO_TEXT`) | `false` | `0p` / `0 chunks` |
+| `blank_1page.pdf` | `6.865s` | `33.546s` | — | **`failed`** (`34.373s`, `PDF_EMPTY`) | `false` | `0p` / `0 chunks` |
+
+### 3. `is_selected` Retrieval Scope Persistence & Atomic Document Deletion (POC-5 Cleanup)
+- Toggled `is_selected=false` (`PATCH .../documents/{did}`) → verified persistence across `GET .../documents`. Running `POST .../query` with all active docs unchecked returned **`400 NO_ACTIVE_SOURCES`**.
+- Re-selected `Unit3_TCP.pdf` (`is_selected=true`) → `POST .../query` (`"What is the RTO formula in TCP?"`) returned **`200 OK`** citing `('Unit3_TCP.pdf', 4)`.
+- Deleted `Unit3_TCP.pdf` (`DELETE .../documents/{did}` → **`204 No Content`**) and asserted: ChromaDB `campusdocs_chunks` residual vectors for `document_id = 0`, PostgreSQL `Document = null`, `DocumentPage count = 0`, disk file exists `= false`.
+- Cleaned up scratch workspace `T4 Upload Probe` (`DELETE 204`, Chroma residual `workspace_id` vectors `= 0`).
+
+### 4. Live Chrome `DocumentsManagerPage` Verification (`b4288ae1`)
+- Verified `CS302` (`6th Semester — Computer Networks`) UploadDropzone modal, `Midterm_QuestionBank.pdf` (`LOW QUALITY` badge / `4p · Sparse text` indicator), `Scanned_Handwritten_Notes.pdf` (`PDF_SCANNED_NO_TEXT`, disabled checkbox & `Unavailable for chat`), and `CS304` `Locked_ExamKey_2025.pdf` (`PDF_ENCRYPTED` + `"This PDF is password-protected. Please upload an unlocked copy."`).
+- Unchecked `Unit3_TCP.pdf` (`PATCH 200`, `4 active in chat`), reloaded browser across navigation, confirmed unchecked state persisted, then toggled `Unit3_TCP.pdf` back ON (`200`, restored `5 active in chat`).
+- Noted frozen-UI findings for report: mid-session JWT expiry on checkbox toggle triggers an unhandled promise rejection in `DocumentsManagerPage` (cleared token -> clean redirect on reload), and `UploadDropzone` displays literal backticks around `` `.pdf` ``.
