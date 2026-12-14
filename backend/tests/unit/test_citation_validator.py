@@ -221,3 +221,40 @@ def test_rag_service_threshold_boundary_and_selected_context(
     assert len(transport_calls) == 1
     assert "Explanation" in transport_calls[0]["system"]
     assert "Explain" in transport_calls[0]["prompt"]
+
+    # 3. Overview study prompt below raw cosine threshold still reaches Gemini cleanly (not precheck-bypass)
+    ans_overview = rag_low.answer_query(
+        db_session,
+        user.id,
+        ws.id,
+        "List key formulas and definitions with exact PDF page citations.",
+    )
+    assert ans_overview.insufficient_evidence is False
+    assert ans_overview.model_name == test_settings.GEMINI_MODEL
+    assert len(ans_overview.citations) == 1
+    assert len(transport_calls) == 2
+
+    # 4. Out-of-scope summary prompt reaches Gemini and still refuses when Gemini emits INSUFFICIENT_EVIDENCE
+    def _refusal_transport(
+        model_name: str,
+        user_prompt: str,
+        system_instruction: str,
+        temperature: float,
+        max_output_tokens: int,
+    ) -> GeminiTransportResponse:
+        return GeminiTransportResponse(text="INSUFFICIENT_EVIDENCE", prompt_tokens=15, completion_tokens=3)
+
+    rag_oos_summary = RagService(
+        settings=test_settings,
+        embedding_service=_FixedEmbeddingService([low_x, low_y, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),  # type: ignore[arg-type]
+        vector_service=vec_svc,
+        llm_client=GeminiClient(settings=test_settings, limiter=SlidingWindowRateLimiter(), transport=_refusal_transport),
+    )
+    oos_summary_res = rag_oos_summary.answer_query(
+        db_session,
+        user.id,
+        ws.id,
+        "Summarize the 2023 Cricket World Cup final.",
+    )
+    assert oos_summary_res.insufficient_evidence is True
+    assert oos_summary_res.citations == []
