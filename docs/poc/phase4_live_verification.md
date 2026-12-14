@@ -91,3 +91,20 @@ Executed in disposable scratch workspace `T4 Upload Probe` (`T4UP01`, leaving `G
 - Verified `CS302` (`6th Semester — Computer Networks`) UploadDropzone modal, `Midterm_QuestionBank.pdf` (`LOW QUALITY` badge / `4p · Sparse text` indicator), `Scanned_Handwritten_Notes.pdf` (`PDF_SCANNED_NO_TEXT`, disabled checkbox & `Unavailable for chat`), and `CS304` `Locked_ExamKey_2025.pdf` (`PDF_ENCRYPTED` + `"This PDF is password-protected. Please upload an unlocked copy."`).
 - Unchecked `Unit3_TCP.pdf` (`PATCH 200`, `4 active in chat`), reloaded browser across navigation, confirmed unchecked state persisted, then toggled `Unit3_TCP.pdf` back ON (`200`, restored `5 active in chat`).
 - Noted frozen-UI findings for report: mid-session JWT expiry on checkbox toggle triggers an unhandled promise rejection in `DocumentsManagerPage` (cleared token -> clean redirect on reload), and `UploadDropzone` displays literal backticks around `` `.pdf` ``.
+
+---
+
+## T5 — Live Viewer, Citations, `?access_token=` Streaming & Selection Quick-Bar (`phase4/viewer-citations-live`, PR #25)
+
+### 1. API Contract Verification (`DocumentPageContent` & `?access_token=`)
+- `GET /api/v1/workspaces/{wid}/documents/{did}/pages/2` (`Unit4_Deadlocks_Bankers.pdf`): **`200 OK`** returning all 9 `DocumentPageContent` keys (`cleaned_text`, `course_header`, `document_id`, `file_name`, `page_number`, `paragraphs`, `quality_flag`, `section_title`, `total_pages`).
+- `GET /api/v1/workspaces/{wid}/documents/{did}/file?access_token=<valid_jwt>`: **`200 OK`**, `content-type: application/pdf`, `b'%PDF-1.7'`.
+- `GET /api/v1/workspaces/{wid}/documents/{did}/file?access_token=bad.jwt.token`: **`401 AUTH_UNAUTHORIZED`** (`"Invalid or expired authentication token."`).
+
+### 2. End-to-End Chrome Citation-Jump & Quick-Action Trace (`2d306eca`)
+1. **Initial state (`CS306` Split PDF Workspace):** Loaded `(EXAM READY ANS) Operating Systems`; `PdfViewerPane` initially displayed `CPU_Scheduling_Algos.pdf` (**Page 1 of 4**, `GET .../pages/1` → `200`).
+2. **Citation click & page jump:** Opened stored conversation `"Step through Banker’s safety algorithm on an"` and clicked citation chip **`[3] Unit4_Deadlocks_Bankers.pdf · p. 3`**.
+   - Network trace: `GET /api/v1/workspaces/0c4520d6-4b17-4c83-9745-31c0df9733ff/documents/6100711d-711d-41ca-aba1-7911d10420e7/pages/3` → **`200 OK`**.
+   - UI state: `PdfViewerPane` jumped across documents/pages to **`Unit4_Deadlocks_Bankers.pdf · Page 3 of 4`** (`4.3 Resource-Request Algorithm & RAG Cycle vs Knot`) and rendered the top citation highlight banner (`[3] p. 3` + excerpt + **`Clear citation highlight`** button, which dismissed cleanly on click).
+3. **`Raw PDF` `?access_token=` tab:** Verified `Raw PDF` `<a target="_blank">` href points to `GET .../documents/.../file?access_token=<jwt>`; opened in Chrome PDF viewer (`200 application/pdf`, `content-disposition: inline; filename="Unit4_Deadlocks_Bankers.pdf"`), rendering `1 / 4` pages cleanly.
+4. **SelectionQuickBar `Explain` grounded query:** Created scratch conversation `6e5aa6fc-3dca-4901-a339-f0ea7d2fe4d3`, toggled `"Select text on PDF page"` → floating `SelectionQuickBar` (`Explain | Summarise | Key Points`) opened → clicked **`Explain`** → `POST .../query` (`200 OK`, carrying `selected_context` `{document_id, file_name, page_number: 3, excerpt, action: "Explain"}`) returned `insufficient_evidence: false` grounded explanation with clickable `[1]` citation (`Unit4_Deadlocks_Bankers.pdf · p. 3`). Deleted only scratch conversation (`DELETE 204`); `0` uncaught JS exceptions.
