@@ -26,3 +26,18 @@
       "mode": "live"
     }
     ```
+
+---
+
+## T2 — Live Auth Flow Verification (`phase4/auth-live`, PR #22)
+
+Verified end-to-end in live Chrome via `chrome-devtools` on `http://localhost:3000/` against `uvicorn` `:8000` (`t2_auth_941723@campus.edu`):
+
+| Case | Observed HTTP Trace | `localStorage` (`campusdocs_access_token`) | Observed UI State |
+| :--- | :--- | :--- | :--- |
+| Clean live `AuthPage` | `GET /api/v1/auth/me` → `401` | `null` | Displays `http://localhost:8000/api/v1`; mock Demo Student button hidden (`0` JS crashes) |
+| Register → auto-login | `POST /api/v1/auth/register` → `201`; `GET /workspaces` → `200`; `POST /workspaces` → `201` | Present (`269` chars, JWT) | Transitioned to `WorkspacesHomePage` with starter workspace `General Coursework`; badge `T2 Auth Student` |
+| Page reload persistence | `GET /auth/me` → `200`; `GET /workspaces` → `200`; `GET /usage/quota` → `200` | Retained (`269` chars) | Remained signed in cleanly on `WorkspacesHomePage` |
+| Logout & duplicate email | `POST /auth/logout` → `204`; `POST /auth/register` → `409` (`AUTH_EMAIL_EXISTS`) | Cleared (`null`) | Returned to `AuthPage`; `[role="alert"]` rendered `"An account with this email already exists."` |
+| Wrong password login | `POST /auth/login` → `401` (`AUTH_UNAUTHORIZED`) | `null` | `[role="alert"]` rendered `"Invalid email or password."` |
+| Expired/invalid JWT reload | `GET /api/v1/auth/me` → `401` (`AUTH_UNAUTHORIZED`) | Auto-cleared to `null` | Clean redirect to `AuthPage`; `0` uncaught JS/React exceptions |
