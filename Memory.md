@@ -3,12 +3,12 @@
 > **Rule:** Update this file at the end of every working session (or before handing off to another teammate or AI agent). Phase 1, task 0 per `Phases.md`.
 
 ## Current state
-- **Active Phase / Week:** Phase 2 (`W2–W3`) & Phase 3 (`W4–W5`) **COMPLETE** on `2026-12-13` (approx. 3 weeks ahead of `Phases.md` W5 exit gate `2027-01-03`). Entering **Phase 4 — Frontend–Backend Integration & Core MVP (`W5–W6: 28 Dec 2026 – 10 Jan 2027`)**.
-- **Repository Status:** Published private GitHub repository [`https://github.com/huzz-bitcrafter/CampusDocs`](https://github.com/huzz-bitcrafter/CampusDocs) (`PRIVATE`). `main` includes PRs #1–#18 (`a1a8a59`) plus the Phase 3 hardening pass (`fix/phase3-chat-ordering-llm-session`).
+- **Active Phase / Week:** Phase 2 (`W2–W3`), Phase 3 (`W4–W5`), and **Phase 4 (`W5–W6`) COMPLETE** on `2026-12-14` (~4 weeks ahead of `Phases.md` W6 exit gate `2027-01-10`). Ready for **Phase 5 — Voice, Audio Overviews & Explainer Videos (`W6–W8`)**.
+- **Repository Status:** Published private GitHub repository [`https://github.com/huzz-bitcrafter/CampusDocs`](https://github.com/huzz-bitcrafter/CampusDocs) (`PRIVATE`). `main` includes PRs #1–#27 (`5b89a19`) plus T8 close-out (`phase4/mvp-demo`, PR #28).
 - **Demo Readiness:**
-  - **Backend:** `39/39` `pytest -v` passing (`unit` + `integration` + `security`), Alembic schema at head (`cece6c217eb6`, 3 migrations across all `8` PostgreSQL tables), live `/api/v1/health` passing (`db: connected`, `chroma: connected`, `gemini_configured: true`), formal `POC-3`/`POC-5` (`docs/poc/poc3_poc5_report.md`), live `POC-4`/`POC-6` (`docs/poc/poc4_poc6_report.md`), and live HTTP `/query` -> Postgres -> `gemini-3.5-flash-lite` (incl. `>= 0.28` adversarial OOS refusal) verified.
-  - **Frontend:** `48` files under `frontend/src/`, `npm run lint` (`tsc --noEmit`) `0` errors, `npm run test` (`7/7` Vitest `ragLogic.test.ts`) passing, `0` client-side secrets.
-- **Known Blockers:** Pending user-only steps: (1) Confirm deletion of original `C:\Users\User\Downloads\campusdocs\` folder (Manual Step M5), (2) Optional additional real academic PDFs in `tests/fixtures/pdf/` for Phase 6 20-answer citation audit.
+  - **Backend:** `42/42` `pytest -v` passing (`unit` + `integration` + `security` + live health/CORS/auth/cascade), Alembic schema at head (`cece6c217eb6`, `8` PostgreSQL tables), live `/api/v1/health` passing (`db: connected`, `chroma: connected`, `ffmpeg: available`, `gemini_configured: true`, `mode: live`), formal `POC-3`/`POC-5` & live `POC-4`/`POC-6` re-verified (`0` fabricated citations, `100%` OOS refusal).
+  - **Frontend & Live Integration (`VITE_USE_MOCK_API="false"`):** `npm run lint` (`tsc --noEmit`) `0` errors, `npm run test` (`15/15` Vitest across `ragLogic.test.ts`, `client.test.ts`, `chatGuardrails.test.tsx`), `scripts/contract_audit.py` `24/24` Phase-4 routes matched, live Chrome UI verified (`T2–T7`), W6-Exit MVP Demo `9/9 PASS` (`docs/poc/phase4_mvp_demo.md`), `Guide Table 4` baselines recorded (`docs/poc/phase4_baseline.md`).
+- **Known Blockers / User Steps:** Optional: (1) Confirm archival/deletion of `C:\Users\User\Downloads\campusdocs\` after reviewing parity (Manual Step M5), (2) Confirm `piper` TTS voice model download & Phase 5 free-tier Gemini quota headroom (`ffmpeg` already confirmed `available` via `/api/v1/health`).
 
 ## Phase 1–3 Completed Tasks Ledger
 
@@ -32,69 +32,94 @@
 | Spec Contract Sync (`PR #16`) | `docs/contract-sync` | `e1245b7` (`f31e4e2`) | — | Reconciled `Architecture.md` with frozen frontend API contract & C5/C9/C10 decisions |
 | T12 Live POC-4/6 (`PR #17`) | `phase3/poc4-poc6-live` | `ebf5383`, `67a6978` (`f1173a8`) | `36/36` pytest | Re-pinned `gemini-3.5-flash-lite`/`3.1-flash-lite`; calibrated `MIN_SIMILARITY_THRESHOLD=0.28`; `3/3` grounded (`7/7` citations, `0` fabricated), `4/4` (`100%`) OOS refusal (`docs/poc/poc4_poc6_report.md`) |
 | Step 4 Memory (`PR #18`) | `docs/memory-phase2-3` | `8878528` (`a1a8a59`) | `36/36` pytest, `7/7` Vitest | Recorded Phase 1–3 ledger, schedule status, observed gotchas, and Phase 4 handoff |
-| Phase 3 Hardening (`PR #19`) | `fix/phase3-chat-ordering-llm-session` | *(this PR)* | `+3` (`39/39` pytest) | Fixed Windows `created_at` tie on `user`/`assistant` messages, cached SQLAlchemy `Engine` pool in `session.py`, added `502` guard on empty Gemini `response.text`, tested `enable_fallback=True` + live HTTP `>=0.28` adversarial OOS refusal |
+| Phase 3 Hardening (`PR #19`) | `fix/phase3-chat-ordering-llm-session` | `7e4d594` | `+3` (`39/39` pytest) | Fixed Windows `created_at` tie on `user`/`assistant` messages, cached SQLAlchemy `Engine` pool in `session.py`, added `502` guard on empty Gemini `response.text`, tested `enable_fallback=True` + live HTTP `>=0.28` adversarial OOS refusal |
+
+## Phase 4 Completed Tasks Ledger
+
+| Task / PR | Branch | Merge SHA | Tests Added / Suite Total | Key Deliverables & Verification Numbers |
+| :--- | :--- | :--- | :--- | :--- |
+| T0 Contract Audit & Docs Sync (`PR #20`) | `phase4/contract-audit` | `aec6c12` | `39` pytest, `+4` (`11/11` Vitest) | `scripts/contract_audit.py` (`24/24` matched, `19` OpenAPI paths), `?access_token=` + cover URL glue in `client.ts`, starter workspace bootstrap, OQ#2 `gemini-3.5-flash-lite` doc sync, `README.md` & `Verification_Report.md` §9 |
+| T1 Live Env & CORS (`PR #21`) | `phase4/live-env` | `a6b67d0` | `+1` (`40/40` pytest, `11/11` Vitest) | `frontend/.env.local` (`VITE_USE_MOCK_API="false"`, gitignored), `test_cors_preflight_allows_localhost_3000_and_5173`, `docs/poc/phase4_live_verification.md` |
+| T2 Live Auth Flow (`PR #22`) | `phase4/auth-live` | `62a7016` | `+1` (`41/41` pytest, `11/11` Vitest) | Live Chrome register→login→`localStorage` reload→`409`/`401` errors→invalid-JWT redirect + `test_auth_live.py` |
+| T3 Workspaces, Cascade & Catalog (`PR #23`) | `phase4/workspaces-live` | `1651a03` | `+1` pytest + subtests (`42/42` pytest, `11/11` Vitest) | Live Chrome 8 icons, cover upload/magic-byte spoof rejection, `custom_summary`, Featured & Archive tabs, disposable cascade `0` PG/Chroma residuals, Downloads catalog seeder (`scripts/seed_demo_workspaces.py`), RAG overview study-prompt anchoring |
+| T4 Upload & Pipeline (`PR #24`) | `phase4/upload-live` | `ee7708e` | `42/42` pytest, `11/11` Vitest | Live `202` mixed batch + `UNSUPPORTED_FILE_TYPE`, timestamped `pending→extracting→indexing→ready\|low_quality_warning\|failed` (`PDF_ENCRYPTED`/`PDF_SCANNED_NO_TEXT`/`PDF_EMPTY`), `is_selected` scoping (`400 NO_ACTIVE_SOURCES`), atomic delete `0` Chroma/PG residuals |
+| T5 Viewer, Citations & Quick-Bar (`PR #25`) | `phase4/viewer-citations-live` | `618fb91` | `42/42` pytest, `11/11` Vitest | `DocumentPageContent` rendering, `?access_token=` `200` PDF tab + `401` guard, cross-doc `[n]` citation jump + highlight banner, `SelectionQuickBar` `Explain` grounded reply |
+| T6 Chat, Guardrails & Voice (`PR #26`) | `phase4/chat-live` | `d2de725` | `42/42` pytest, `+3` (`14/14` Vitest) | Conversation search/create/auto-rename/delete, nested `QueryResponse`, `Cached hit` badge, OOS `INSUFFICIENT_EVIDENCE` card, Voice STT/TTS UI diagnostics, `chatGuardrails.test.tsx` (`429` cooldown banner & `502` toast branches) |
+| T7 Quota & Phase-5 Media Guard (`PR #27`) | `phase4/quota-media` | `5b89a19` | `42/42` pytest, `+1` (`15/15` Vitest) | Live `/usage/quota` telemetry in `SettingsModal`; guarded `generateAudioOverview`/`createExplainerVideo`/`getMediaArtifact` inside `client.ts` (`0` HTTP `404`s, `"available in Phase 5"` toasts) |
+| T8 W6-Exit Demo, Baselines & Close-Out (`PR #28`) | `phase4/mvp-demo` | *(this PR)* | `42/42` pytest, `15/15` Vitest | `docs/poc/phase4_mvp_demo.md` (`9/9 PASS`), `docs/poc/phase4_baseline.md` (`Guide Table 4`), live `POC-1..6` regression + contract audit, updated `README.md` & `Memory.md` |
 
 ## Completed
 - [x] Planning document set produced from Guide + Report + mockups + `[REA-1]`–`[REA-3]` (`PRD.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Rules.md`)
-- [x] Frontend SPA baseline built & verified (`frontend/src/`, zero secrets, zero `dangerouslySetInnerHTML`/`eval`, `7/7` Vitest, `0` TypeScript errors)
+- [x] Frontend SPA baseline built & verified (`frontend/src/`, zero secrets, zero `dangerouslySetInnerHTML`/`eval`, `15/15` Vitest, `0` TypeScript errors)
 - [x] Phase 1 Walking Skeleton (`POC-1..3` + early `POC-5`) & repo publication (`PR #1`–`#3`)
 - [x] Phase 2 (`W2–W3`) Backend Foundation, Auth, Workspaces, PDF Ingestion, Actions, & Formal `POC-3`/`POC-5` (`PR #4`–`#9`)
 - [x] Phase 3 (`W4–W5`) Scoped Retrieval, Rate-Limited Cached Gemini Client, `CitationValidator`, Chat Query API, Usage Quota, & Live `POC-4`/`POC-6` (`PR #10`–`#17`)
+- [x] Phase 4 (`W5–W6`) Frontend ↔ Backend Live Integration (`VITE_USE_MOCK_API=false`), W6-Exit MVP Demo (`9/9 PASS`), & Baselines (`PR #20`–`#28`)
 
 ## In progress
-- [ ] Phase 4 (`W5–W6`): Frontend <-> Backend live integration verification (`VITE_USE_MOCK_API=false`).
+- [ ] Phase 5 (`W6–W8`): Voice (`SpeechRecognition`/`SpeechSynthesis`), Audio Overview (`piper` TTS narration), & Explainer Video Studio (`Pillow` slides + `ffmpeg` H.264/AAC MP4).
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
 - **2026-12-11:** Chunking target `900` chars / `120` overlap (`600`/`100` as tuned alternative) — `Phases.md` W4.
 - **2026-12-11:** Embeddings `all-MiniLM-L6-v2` (384-d, local, approved).
-- **2026-12-11:** **OQ#2 RESOLVED (superseded at runtime 2026-12-13):** Original `gemini-2.5-flash` / `gemini-2.5-flash-lite` pins were updated to env-configurable defaults.
+- **2026-12-11:** **OQ#2 RESOLVED:** primary `gemini-2.5-flash` (`GEMINI_MODEL`), automatic fallback `gemini-2.5-flash-lite` (`GEMINI_FALLBACK_MODEL`) on `429`/`503` after backoff and for auxiliary generation; verify live free-tier limits in AI Studio during `POC-4`.
 - **2026-12-11:** **OQ#3 RESOLVED:** server TTS for `POC-8` narration = `piper` (offline, keyless, CPU; per-slide 22.05 kHz WAVs -> FFmpeg AAC/MP4), `TTS_PROVIDER=piper|edge`; `pyttsx3`/`gTTS` rejected; browser `SpeechSynthesis` stays the `POC-7`/live playback path.
 - **2026-12-11:** **OQ#4 RESOLVED:** JWT Bearer HS256 — `PyJWT` + `passlib[bcrypt]`; `POST /auth/register|login` -> `{user, access_token, refresh_token}`; access 60 min, refresh 7 d with rotation; `Authorization: Bearer <token>` matches frozen `frontend/src/api/client.ts`.
 - **2026-12-12:** Palette synced to exact shipped `frontend/src/index.css`: Dark `#0E0E10` obsidian canvas / `#1E1F20` islands / `#282A2C` tiles / `#141416` rail / `#2563EB` cobalt + `#8AB4F8` sky; Light `#F0F3F9` canvas / `#FFFFFF` islands+rail / `#1B57D0` cobalt.
 - **2026-12-12:** Frontend API contract synced against `frontend/src/api/client.ts`: `POST /query` returns `{user_message, assistant_message, cached}`; `POST /explainer-videos` takes `{topic, message_id?}`; `GET /workspaces/{wid}/media` returns `MediaArtifact[]` (with `?asset=cover` streaming cover image).
-- **2026-12-13:** **Contradiction C10 / C5 / C9 resolved:** Branch `phase2/backend-scaffold` maps to W1 scaffolding work (kept without rename, merged via PR #3 `b5be71c`); Phase 5 slide rendering uses `Pillow` strictly (`Rules.md §1.1`, not Playwright); ephemeral hosts require a persistent volume for `data/` (deferred to Phase 6). Streaming endpoints accept `?access_token=<jwt>` alongside `Authorization: Bearer <jwt>`.
-- **2026-12-13:** **OQ#2 Runtime Re-Pin & Threshold Calibration (T12):** Live Google Gemini API returned `404 NOT_FOUND` on `gemini-2.5-flash` and `gemini-2.5-flash-lite` (`no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite`). Re-pinned `GEMINI_MODEL=gemini-3.5-flash-lite` and `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite` (`backend/app/core/config.py`, `llm_service.py`, `.env.example`, `scripts/extract_pdf.py`, local `.env`). Calibrated `MIN_SIMILARITY_THRESHOLD=0.28` (`in-scope: 0.5262–0.6209` vs `out-of-scope: 0.1227–0.1957`, margin gap `0.3305`).
+
+## Installed skills — usage instruction (user-directed)
+1. At session start, list available skills (global `~\.gemini\antigravity` / `~\.gemini\config\skills`; project `c:\Tools.agent\skills` or `c:\Tools.agents\skills`).
+2. Use the **gsd-* skills (Get Shit Done v1.42.3)** to structure each task as plan -> execute -> verify checkpoints.
+3. **Ralph (`snarktank/ralph`)** only for long autonomous batch runs (e.g., the full POC suite) — never for one-off edits.
+4. **Zoo Code (`Zoo-Code-Org/Zoo-Code`)** for codebase research; **REA (`rea` MCP v7.1.0)** only for explicitly requested new product research (time-boxed; never copy code/assets from the reference product).
+5. **Ghidra** is unused for this web project. If a skill does not apply, proceed with built-in tools — never let skill discovery stall the task.
+
+## Workflow rules (binding)
+- **Per-feature git discipline (`Rules.md` §5.4):** every new feature = new branch (`feat/<scope>-<kebab-desc>` or matching phase/POC prefix) + incremental commits (scaffold -> implementation -> tests-green) + push/PR at session end. Never commit features directly to `main`; never end a session with a completed feature uncommitted.
+- Never commit `.env`, `data/` binaries, AI Studio temp files, or fake demo datasets (`Rules.md` §6).
+- After every retrieval/RAG edit, re-run the `POC-5` / `POC-4` / `POC-6` regression gates (`Rules.md` §4.3).
 
 ## Next up
-1. **Phase 4 (`W5–W6`) UI <-> Backend Integration against `VITE_USE_MOCK_API=false`:** Boot FastAPI (`uvicorn app.main:app --port 8000`) + Vite (`npm run dev` with `VITE_USE_MOCK_API=false` & `VITE_API_BASE_URL=http://localhost:8000/api/v1`) and verify the full `Phases.md` W6 MVP Live Demo Checkpoint (register/login -> two workspaces -> upload/reject PDFs -> toggle sources -> multi-doc Q&A -> click inline `[1]` citation jump -> PDF text-selection `Explain`/`Summarise`/`Key Points` -> out-of-scope refusal -> delete document cleanup).
-2. Confirm deletion of `C:\Users\User\Downloads\campusdocs\` (Manual Step M5) and optionally add real academic PDFs into `tests/fixtures/pdf/`.
-3. **Hard Gate:** Do not begin Phase 5 (voice / audio overviews / `Pillow` + `ffmpeg` explainer video) until the Phase 4 live MVP checkpoint passes cleanly.
+1. **Phase 5 (`W6–W8`) Media & Voice Backend (`Phases.md` W7):**
+   - Implement `POST /api/v1/workspaces/{wid}/messages/{mid}/audio-overview` backed by `piper` TTS (`22.05 kHz` WAV narration -> browser playback / downloadable audio).
+   - Implement `POST /api/v1/workspaces/{wid}/explainer-videos` (structured Gemini JSON storyboard -> `Pillow` 1280×720 lecture slides -> `piper` narration WAVs -> `ffmpeg` H.264/AAC MP4) plus `GET .../media/{aid}` status polling and `GET .../media/{aid}/download?access_token=` MP4 streaming (`POC-7` / `POC-8`).
+   - Remove the temporary Phase-5 guard in `frontend/src/api/client.ts` once those 3 backend routes go live.
+   - Optimization carry-over: cache singleton `VectorService` (`chromadb.PersistentClient`) / `EmbeddingService` across FastAPI requests so cache-hit `/query` drops from `2.54s` to `< 100 ms`.
+2. **Manual Steps before Phase 5:** Confirm `piper` CLI + voice ONNX model installation/path in `.env`, verify Gemini free-tier daily quota headroom, and optionally confirm archival/removal of `C:\Users\User\Downloads\campusdocs\` (M5).
 
 ## Gotchas
-- **Windows paths & shells:** Repo path contains spaces (`3skills Projects\3skill Project 1`) — ALWAYS quote paths in PowerShell 5.1; avoid `&&`/`||` chaining.
-- **Nested Git safety:** Parent directory `3skill Project 1` has its own `.git` (`CampusDocs` has 0 tracked files there); keep CampusDocs's own `.git` strictly inside `CampusDocs/`.
-- **GitHub CLI & TLS behind local proxy:** `gh.exe` lives at `C:\Program Files\GitHub CLI\gh.exe`. Git for Windows uses `schannel` by default (`SEC_E_UNTRUSTED_ROOT`); pass `-c http.sslBackend=openssl` so Git honors `GIT_SSL_CAINFO`.
-- **PyMuPDF quirks:** `pymupdf==2.2` emits a `FutureWarning` when importing `fitz` — always `import pymupdf`. Detect & surface `PDF_ENCRYPTED`, `PDF_EMPTY` (0 pages or 0 chars/images), and `PDF_SCANNED_NO_TEXT` (image-only / `<30` avg chars with images) verbatim; strip repeated first/last header/footer lines (>=50% page frequency on >=3 pages), control chars (`\x00`), and hyphenated line wraps.
-- **ChromaDB filter syntax:** Always use `where={"$and": [{"workspace_id": str(wid)}, {"document_id": {"$in": active_ids}}]}` via `VectorService.query_workspace(...)` — direct `collection.query()` from API routes is forbidden (`test_retrieval_scoping.py` AST guard). Store collections with `hnsw:space: cosine` so similarity = `max(0.0, min(1.0, 1.0 - dist))`.
-- **Gemini free-tier & model quirks observed live:**
-  - Newly issued API keys return `404 NOT_FOUND` on `gemini-2.5-flash` and `gemini-2.5-flash-lite`; `gemini-3.5-flash-lite` (primary) and `gemini-3.1-flash-lite` (fallback) succeeded cleanly (`3/3` queries at `1030–1920 ms`, `1132–1333` prompt / `64–431` completion tokens).
-  - `gemini-3.5-flash` runs with thinking enabled by default (`thinking: True`) and can return `text=None` under tight `max_output_tokens` budgets; `GoogleGenAITransport` raises `502 GEMINI_UPSTREAM_ERROR` on empty `response.text` so upstream truncation never masquerades as `INSUFFICIENT_EVIDENCE`.
-  - Always route calls through `GeminiClient` (15 RPM / 250k TPM sliding window, 3-retry backoff honoring `Retry-After`, 5000-char / 4-turn prompt cap, `query_cache_key` DB cache); similarity pre-check `< 0.28` bypassed Gemini on `4/4` OOS queries.
-- **Windows message timestamp ties & DB pooling:** `datetime.now(timezone.utc)` on Windows routinely returns identical microseconds across consecutive statements (`chat.py` enforces `now_asst >= now_user + 1us` + `Message.role` tiebreakers), and `session.py:_get_cached_engine` caches pooled SQLAlchemy engines per URL to avoid leaking connection pools per HTTP request.
-- **Pytest config isolation:** `backend/tests/conftest.py` MUST pass `_env_file=None` to `Settings(...)` so developer `.env` overrides never leak into unit/integration assertions.
-- **`HF_HUB_DISABLE_XET=1`:** `huggingface-hub` `hf-xet` CAS endpoint can time out on initial `all-MiniLM-L6-v2` download; disabling XET forces reliable HTTPS download.
-- **Protected media URLs in Phase 4:** `WorkspaceHeroBanner.tsx` renders `<img src={workspace.cover_image_url!} />` — ensure Phase 4 live wiring passes `?access_token=<jwt>` or authenticated Blob URLs when rendering protected cover/PDF streams.
-- **FFmpeg on Windows:** Invoke `subprocess.run(["ffmpeg", "-y", ...], shell=False, check=True, timeout=120)` using backend-controlled UUID paths only.
+- **Windows localhost proxy & HTTP clients:** Local proxy variables in shell environments reject `http://127.0.0.1:8000` with `400 Bad Request` — backend verification scripts (`httpx.Client`) must pass `trust_env=False`.
+- **Vite `.env.local` vs `.env` precedence:** `frontend/.env` keeps `VITE_USE_MOCK_API="true"` for mock preview, while gitignored `frontend/.env.local` overrides it to `VITE_USE_MOCK_API="false"` for live development (`npm run dev -- --port 3000`).
+- **Workspace-overview study queries vs. `0.28` threshold:** Generic study prompts (`"List key formulas and definitions..."`, `"Summarize the highest-yield exam concepts..."`) match corpus themes rather than domain nouns (`0.11–0.27` raw cosine). `RagService` detects `_OVERVIEW_QUERY_RE` (anchoring retrieval to active doc stems) while preserving strict `0.28` precheck-bypass on all standard/OOS queries and keeping Gemini's `INSUFFICIENT_EVIDENCE` guard active.
+- **Per-request `PersistentClient` cache-hit latency:** Currently `RagService` instantiates `VectorService` per request before checking PostgreSQL `query_cache_key`, causing `~2.54s` latency even on `cached: true` (`0`-token) responses.
+- **Frozen UI edge behaviors observed during live QA (`frontend/src` untouched per rule):**
+  - `DocumentsManagerPage` checkbox toggle lacks `try/catch` around expired-JWT `401` (rejects uncaught in console once until page reload redirects to `AuthPage`).
+  - `SettingsModal` displays RPM, RPD, and Cache Hit Rate while omitting a dedicated `TPM` row returned by `/usage/quota`; pre-fetch initial defaults show `gemini-2.5-flash` / `34%` briefly until `/usage/quota` resolves.
+  - `ConversationSidebar` supports create/search/delete + backend auto-rename on first query (`chat.py`), with no manual rename button; numeric vectors like `[3, 3, 2]` can render as citation chips in `ragLogic.ts`.
+  - `NotebookStudioSection` "Audio Overview" card uses local scripted TTS synthesis, whereas per-message Audio Overview & `StudioDrawer` Explainer Video use `apiClient`.
+- Windows: paths contain spaces (`3skills Projects\3skill Project 1`) — ALWAYS quote them in PowerShell.
+- Parent directory `3skill Project 1` has its own `.git` (`CampusDocs` has 0 tracked files there); keep CampusDocs's own `.git` strictly inside `CampusDocs/`.
+- GitHub CLI (`gh.exe`) is installed at `C:\Program Files\GitHub CLI\gh.exe`; if a pre-existing shell's `PATH` misses it, prepend `C:\Program Files\GitHub CLI`.
+- Git for Windows uses `http.sslbackend=schannel` by default, which fails with `SEC_E_UNTRUSTED_ROOT` behind the Antigravity local HTTPS proxy; pass `-c http.sslBackend=openssl` (or `GIT_CONFIG_COUNT=1` / `http.sslBackend=openssl`) so Git honors `GIT_SSL_CAINFO`.
+- ChromaDB filter must always inject `workspace_id` (`where={"$and": [{"workspace_id": wid}, {"document_id": {"$in": active_ids}}]}`) — direct `collection.query()` from routes is forbidden.
+- `WorkspaceHeroBanner.tsx` renders `<img src={workspace.cover_image_url!} />`: when wiring live auth in Phase 4, fetch protected cover blobs with Bearer auth or short-lived signed tokens rather than relying on unauthenticated `<img>` requests.
+- Gemini free-tier: expect `429`s; always via `GeminiClient` with sliding-window limiter + bounded backoff + cache; never fabricate answers when quota is exhausted.
+- PyMuPDF: encrypted -> `PDF_ENCRYPTED`; zero text on image pages -> `PDF_SCANNED_NO_TEXT`; zero pages/content -> `PDF_EMPTY` — surface these codes verbatim to the frontend.
+- FFmpeg on Windows: use full path from config; invoke `subprocess.run(["ffmpeg", ...], shell=False)` only.
 
 ## How to run the app
 ```powershell
-# Backend (live API)
+# Backend (Phase 1+)
 cd backend
+python -m venv .venv
 .\.venv\Scripts\activate
+pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
-
-# Backend tests (from backend/)
-.\.venv\Scripts\python.exe -m pytest -v
-
-# Formal POC suites (from repo root)
-.\backend\.venv\Scripts\python.exe scripts\run_poc_suite.py --phase 2 --out docs\poc\poc3_poc5_run_output.json
-.\backend\.venv\Scripts\python.exe scripts\run_poc_suite.py --phase 3 --out docs\poc\poc4_poc6_run_output.json
 
 # Frontend
 cd frontend
 npm install
-npm run lint
-npm run test
 npm run dev
 ```

@@ -6,7 +6,7 @@
 
 `React 19` · `TypeScript` · `Vite` · `FastAPI` · `PostgreSQL` · `ChromaDB` · `Gemini (free tier)` · `PyMuPDF`
 
-![Status](https://img.shields.io/badge/status-Phase%204%20in%20progress-1B57D0)
+![Status](https://img.shields.io/badge/status-Phase%204%20complete-2E7D32)
 ![Frontend](https://img.shields.io/badge/frontend-frozen%20baseline-0E0E10)
 ![LLM](https://img.shields.io/badge/LLM-Gemini%20free%20tier%20only-8AB4F8)
 ![License](https://img.shields.io/badge/license-private%20academic%20project-282A2C)
@@ -29,9 +29,9 @@ Every engineering decision is pinned by the specification set in [`docs/specs/`]
 | **PDF ingestion** | Upload `.pdf` ≤ 25 MB (magic-byte + MIME + size validation), page-preserving PyMuPDF extraction, header/footer cleaning, encrypted / empty / scanned-PDF rejection with clear error codes | Live — background pipeline + status polling (PRs #5–#7) |
 | **RAG core** | Deterministic 900/120 chunking → `all-MiniLM-L6-v2` (384-d) → ChromaDB `campusdocs_chunks` → workspace-scoped top-5 retrieval | Verified in POC-2/3/5 |
 | **Grounded answers** | Gemini Flash (free tier, model pinned via `GEMINI_MODEL`) with rate-limit handling, response caching, `CitationValidator`, and calibrated insufficient-evidence refusal | Live — Phase 3 merged, verified in live POC-4/6 |
-| **Chat** | Multi-conversation history per workspace, inline `[1]` citation chips with hover excerpts, click-to-jump PDF viewer | Frontend complete; backend live (Phase 3 merged) |
-| **Voice & media** | Browser speech input/output, per-answer Audio Overviews, explainer-video studio (storyboard → slides → narration → MP4) | Frontend complete; backend Phase 5 |
-| **Mock ↔ Live** | `VITE_USE_MOCK_API` toggle runs the whole UI against a local mock adapter (zero backend) or the real FastAPI server | Complete |
+| **Chat** | Multi-conversation history per workspace, inline `[1]` citation chips with hover excerpts, click-to-jump PDF viewer | Live — wired end-to-end (Phase 4 PRs #20–#28) |
+| **Voice & media** | Browser speech input/output, per-answer Audio Overviews, explainer-video studio (storyboard → slides → narration → MP4) | Voice & quota live; Audio/Video Phase 5 (graceful toast guard) |
+| **Mock ↔ Live** | `VITE_USE_MOCK_API` toggle runs the whole UI against a local mock adapter (zero backend) or the real FastAPI server | Complete — W6-Exit MVP Demo verified (`9/9 PASS`) |
 
 ## Architecture
 
@@ -148,8 +148,9 @@ npm run dev -- --port 3000  # http://localhost:3000 (Vite dev server)
 | POC-3 multi-doc retrieval | top-5 crosses ≥ 2 PDFs (2/3 formal hit-rate at skeleton stage) | `docs/poc/` |
 | POC-5 workspace isolation probe | 0 cross-workspace chunks with the mandatory `workspace_id` filter | `backend/tests/` |
 | POC-6 out-of-scope probe | OOS query similarity 0.1957 — below any sane refusal threshold | `docs/poc/` |
-| Frontend | `tsc --noEmit` 0 errors · clean `vite build` · 7/7 ragLogic tests (`npx tsx --test src/utils/ragLogic.test.ts`) | CI-style gates run manually pre-push |
-| Backend | `pytest -v` — 12 passed (health, auth JWT, 401/403 isolation, cover/media, PDF validation, POC-5 ChromaDB isolation) | `backend/tests/` |
+| W6-Exit MVP Demo & Baselines | Live `9/9` E2E workflow (`register → workspaces → PDFs → toggle → multi-doc Q&A → citation jump → Explain → OOS refusal → delete vanishes`); indexing `8.2–12.9s`, query miss `5.43s` / hit `2.54s` | `docs/poc/phase4_mvp_demo.md`, `phase4_baseline.md` |
+| Frontend | `tsc --noEmit` 0 errors · `15/15` Vitest tests (`ragLogic.test.ts`, `client.test.ts`, `chatGuardrails.test.tsx`) | `npm run lint` & `npm run test` |
+| Backend | `pytest -v` — `42` passed (`unit` + `integration` + `security` + live health/auth/cascade) | `backend/tests/` |
 | Secret scan | 0 secrets in `frontend/dist/` | Rules §3.1 gate |
 
 ## Git workflow
