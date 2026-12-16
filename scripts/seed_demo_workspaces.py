@@ -1174,10 +1174,22 @@ def seed_account(
                 )
 
         if seed_chats:
-            # Prune any old broken INSUFFICIENT_EVIDENCE chats left from pre-fix drafts
-            for wid_clean in (default_ws["id"], ece4_ws["id"], cn_ws["id"], dbms_ws["id"], os_ws["id"]):
+            # Prune broken pre-fix INSUFFICIENT_EVIDENCE suggestion chats (keep explicit user OOS test chats)
+            for wid_clean in (
+                default_ws["id"],
+                ece4_ws["id"],
+                cn_ws["id"],
+                dbms_ws["id"],
+                os_ws["id"],
+                viva_ws["id"],
+                elec_ws["id"],
+                sig_ws["id"],
+                math_ws["id"],
+            ):
                 old_convs = client.get(f"{api}/workspaces/{wid_clean}/conversations", headers=headers).json()
                 for oc in old_convs:
+                    if oc["title"].lower().startswith("test out-of-scope"):
+                        continue
                     oms = client.get(
                         f"{api}/workspaces/{wid_clean}/conversations/{oc['id']}/messages",
                         headers=headers,
@@ -1213,6 +1225,30 @@ def seed_account(
                 ),
                 (
                     ece4_ws["id"],
+                    [
+                        "List key formulas and definitions with exact PDF page citations.",
+                    ],
+                ),
+                (
+                    viva_ws["id"],
+                    [
+                        "List key formulas and definitions with exact PDF page citations.",
+                    ],
+                ),
+                (
+                    elec_ws["id"],
+                    [
+                        "List key formulas and definitions with exact PDF page citations.",
+                    ],
+                ),
+                (
+                    sig_ws["id"],
+                    [
+                        "List key formulas and definitions with exact PDF page citations.",
+                    ],
+                ),
+                (
+                    math_ws["id"],
                     [
                         "List key formulas and definitions with exact PDF page citations.",
                     ],
