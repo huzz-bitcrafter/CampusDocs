@@ -17,14 +17,30 @@ import { DocumentGrid } from '../components/documents/DocumentGrid';
 import { DocumentTable } from '../components/documents/DocumentTable';
 import { DocumentDetailsModal } from '../components/documents/DocumentDetailsModal';
 
+export async function runSafeDocumentToggle(
+  action: () => void | Promise<void>,
+  onError: (message: string) => void
+): Promise<boolean> {
+  try {
+    await Promise.resolve(action());
+    return true;
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : 'Unable to update source selection right now.';
+    onError(msg);
+    return false;
+  }
+}
+
 interface DocumentsManagerPageProps {
   workspaces: Workspace[];
   activeWorkspace: Workspace;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: () => void;
   documents: DocumentItem[];
-  onToggleSelect: (docId: string, selected: boolean) => void;
-  onBulkSelect: (selected: boolean) => void;
+  onToggleSelect: (docId: string, selected: boolean) => void | Promise<void>;
+  onBulkSelect: (selected: boolean) => void | Promise<void>;
+  onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'info') => void;
   onOpenInChat: (docId: string) => void;
   onOpenUpload: () => void;
   onDeleteDocument: (doc: DocumentItem) => void;
@@ -42,6 +58,7 @@ export function DocumentsManagerPage({
   documents,
   onToggleSelect,
   onBulkSelect,
+  onNotify,
   onOpenInChat,
   onOpenUpload,
   onDeleteDocument,
@@ -52,6 +69,33 @@ export function DocumentsManagerPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [detailsDoc, setDetailsDoc] = useState<DocumentItem | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  const handleToggleSelectSafe = (docId: string, selected: boolean) => {
+    void runSafeDocumentToggle(
+      async () => {
+        setToggleError(null);
+        await onToggleSelect(docId, selected);
+      },
+      (msg) => {
+        setToggleError(msg);
+        onNotify?.(msg, 'error');
+      }
+    );
+  };
+
+  const handleBulkSelectSafe = (selected: boolean) => {
+    void runSafeDocumentToggle(
+      async () => {
+        setToggleError(null);
+        await onBulkSelect(selected);
+      },
+      (msg) => {
+        setToggleError(msg);
+        onNotify?.(msg, 'error');
+      }
+    );
+  };
 
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -185,7 +229,7 @@ export function DocumentsManagerPage({
           {/* Select All Sources Toggle */}
           <button
             type="button"
-            onClick={() => onBulkSelect(!allSelected)}
+            onClick={() => handleBulkSelectSafe(!allSelected)}
             disabled={usableCount === 0}
             className="h-9 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface-muted)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 disabled:opacity-45 transition-colors whitespace-nowrap"
           >
@@ -235,6 +279,14 @@ export function DocumentsManagerPage({
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6">
+        {toggleError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-[var(--status-error)]/40 bg-[var(--status-error)]/10 px-3.5 py-2 text-[12.5px] font-medium text-[var(--status-error)]"
+          >
+            {toggleError}
+          </div>
+        )}
         {documents.length === 0 ? (
           <EmptyState
             variant="workspace-no-docs"
@@ -261,7 +313,7 @@ export function DocumentsManagerPage({
         ) : viewMode === 'grid' ? (
           <DocumentGrid
             documents={filteredDocs}
-            onToggleSelect={onToggleSelect}
+            onToggleSelect={handleToggleSelectSafe}
             onOpenInChat={onOpenInChat}
             onViewDetails={setDetailsDoc}
             onCopyId={onCopyDocumentId}
@@ -271,8 +323,8 @@ export function DocumentsManagerPage({
           <DocumentTable
             documents={filteredDocs}
             allSelected={allSelected}
-            onToggleAll={onBulkSelect}
-            onToggleSelect={onToggleSelect}
+            onToggleAll={handleBulkSelectSafe}
+            onToggleSelect={handleToggleSelectSafe}
             onOpenInChat={onOpenInChat}
             onViewDetails={setDetailsDoc}
             onCopyId={onCopyDocumentId}

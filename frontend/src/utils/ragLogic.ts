@@ -15,7 +15,22 @@ export interface ParsedSegment {
  */
 export function parseCitationSegments(content: string, citations: Citation[]): ParsedSegment[] {
   const validIndexes = new Set(citations.map((c) => c.index));
-  const regex = /\[(\d+)\]/g;
+  const blockedRanges: [number, number][] = [];
+  const arrayAssignRegex = /=\s*(?:\[\d+\]){2,}/g;
+  let arrMatch: RegExpExecArray | null;
+  while ((arrMatch = arrayAssignRegex.exec(content)) !== null) {
+    blockedRanges.push([arrMatch.index, arrayAssignRegex.lastIndex]);
+  }
+  const dupMarkerRegex = /(\[\d+\])\1+/g;
+  let dupMatch: RegExpExecArray | null;
+  while ((dupMatch = dupMarkerRegex.exec(content)) !== null) {
+    blockedRanges.push([dupMatch.index, dupMarkerRegex.lastIndex]);
+  }
+
+  const isBlocked = (start: number, end: number) =>
+    blockedRanges.some(([bStart, bEnd]) => start >= bStart && end <= bEnd);
+
+  const regex = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
   const segments: ParsedSegment[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -23,17 +38,22 @@ export function parseCitationSegments(content: string, citations: Citation[]): P
   while ((match = regex.exec(content)) !== null) {
     const start = match.index;
     const end = regex.lastIndex;
-    const num = Number(match[1]);
+    const inner = match[1];
 
     if (start > lastIndex) {
       segments.push({ type: 'text', value: content.slice(lastIndex, start) });
     }
 
-    if (validIndexes.has(num)) {
-      segments.push({ type: 'citation', value: match[0], citationIndex: num });
-    } else {
-      // Unverified marker stays plain text rather than creating a broken citation chip
+    if (inner.includes(',') || isBlocked(start, end)) {
       segments.push({ type: 'text', value: match[0] });
+    } else {
+      const num = Number(inner);
+      if (validIndexes.has(num)) {
+        segments.push({ type: 'citation', value: match[0], citationIndex: num });
+      } else {
+        // Unverified marker stays plain text rather than creating a broken citation chip
+        segments.push({ type: 'text', value: match[0] });
+      }
     }
     lastIndex = end;
   }

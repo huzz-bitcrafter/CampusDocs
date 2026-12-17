@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SettingsModal } from '../components/common/SettingsModal';
+import { UploadDropzone } from '../components/documents/UploadDropzone';
+import { runSafeDocumentToggle } from '../pages/DocumentsManagerPage';
+import { CampusDocsApiError } from '../types/api';
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -157,8 +163,8 @@ describe('apiClient live mode glue', () => {
     expect(getAuthToken()).toBeNull();
   });
 
-  it('degrades Phase-5 audio/video generation gracefully in live mode without 404 requests while keeping /media and /usage/quota live', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+  it('wires Phase-5 audio overview, explainer video, and /media/{aid} polling to live routes with token-authed download_url', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/usage/quota')) {
         return new Response(
           JSON.stringify({
@@ -176,23 +182,145 @@ describe('apiClient live mode glue', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
+      if (url.endsWith('/messages/msg1/audio-overview') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            artifact_id: 'aud-1',
+            message_id: 'msg1',
+            script_text: 'TCP Slow Start summary.',
+            duration_estimate_sec: 12,
+            source_count: 1,
+            cached: false,
+            created_at: '2026-12-17T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/explainer-videos') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}'));
+        expect(body).toEqual({ topic: 'TCP Reno', message_id: 'msg1' });
+        return new Response(
+          JSON.stringify({
+            id: 'art-1',
+            workspace_id: 'ws1',
+            message_id: 'msg1',
+            artifact_type: 'explainer_video',
+            topic: 'TCP Reno',
+            status: 'pending',
+            pipeline_step: 'storyboard',
+            duration_seconds: 0,
+            citations: [],
+            storyboard: [],
+            download_url: null,
+            error_message: null,
+            created_at: '2026-12-17T00:00:00Z',
+          }),
+          { status: 202, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/media/art-1')) {
+        return new Response(
+          JSON.stringify({
+            id: 'art-1',
+            workspace_id: 'ws1',
+            message_id: 'msg1',
+            artifact_type: 'explainer_video',
+            topic: 'TCP Reno',
+            status: 'ready',
+            pipeline_step: 'done',
+            duration_seconds: 68,
+            citations: [],
+            storyboard: [],
+            download_url: '/api/v1/workspaces/ws1/media/art-1/download',
+            error_message: null,
+            created_at: '2026-12-17T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
     vi.stubGlobal('fetch', fetchMock);
 
     const { apiClient, setAuthToken } = await import('./client');
-    setAuthToken('jwt-t7');
+    setAuthToken('jwt-phase5');
 
     const quota = await apiClient.getQuota();
     expect(quota.model).toBe('gemini-3.5-flash-lite');
     const media = await apiClient.getMediaArtifacts('ws1');
     expect(media).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    await expect(apiClient.generateAudioOverview('ws1', 'msg1')).rejects.toThrow(/available in Phase 5/);
-    await expect(apiClient.createExplainerVideo('ws1', 'TCP Reno')).rejects.toThrow(/available in Phase 5/);
-    await expect(apiClient.getMediaArtifact('ws1', 'art1')).rejects.toThrow(/available in Phase 5/);
-    // Zero extra HTTP calls emitted for unimplemented Phase-5 endpoints
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const overview = await apiClient.generateAudioOverview('ws1', 'msg1');
+    expect(overview.artifact_id).toBe('aud-1');
+
+    const created = await apiClient.createExplainerVideo('ws1', 'TCP Reno', 'msg1');
+    expect(created.id).toBe('art-1');
+    expect(created.status).toBe('pending');
+
+    const polled = await apiClient.getMediaArtifact('ws1', 'art-1');
+    expect(polled.status).toBe('ready');
+    expect(polled.download_url).toBe(
+      'http://localhost:8000/api/v1/workspaces/ws1/media/art-1/download?access_token=jwt-phase5'
+    );
+  });
+
+  it('SettingsModal falls back to gemini-3.5-flash-lite and 0% saved when quota is absent', () => {
+    const html = renderToStaticMarkup(
+      createElement(SettingsModal, {
+        isOpen: true,
+        onClose: () => {},
+        theme: 'dark',
+        onSetTheme: () => {},
+        isSttSupported: true,
+        isTtsSupported: true,
+        autoSpeakVoice: false,
+        onToggleAutoSpeak: () => {},
+        simulate429: false,
+        onToggleSimulate429: () => {},
+      })
+    );
+    expect(html).toContain('gemini-3.5-flash-lite');
+    expect(html).toContain('0% saved');
+    expect(html).not.toContain('gemini-2.5-flash');
+    expect(html).not.toContain('34%');
+  });
+
+  it('UploadDropzone displays .pdf without literal markdown backticks', () => {
+    const html = renderToStaticMarkup(
+      createElement(UploadDropzone, {
+        isOpen: true,
+        onClose: () => {},
+        workspace: {
+          id: 'ws1',
+          user_id: 'u1',
+          name: 'CS302',
+          subject_code: 'CS302',
+          description: '',
+          doc_count: 1,
+          max_docs: 50,
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+        },
+        currentDocCount: 1,
+        onUploadComplete: () => {},
+      })
+    );
+    expect(html).toContain('PDF only (.pdf)');
+    expect(html).not.toContain('`.pdf`');
+  });
+
+  it('runSafeDocumentToggle catches mid-session 401 rejections and forwards error text cleanly', async () => {
+    const errors: string[] = [];
+    const ok = await runSafeDocumentToggle(
+      async () => {
+        throw new CampusDocsApiError(
+          { code: 'AUTH_UNAUTHORIZED', message: 'Session expired. Please sign in again.' },
+          401
+        );
+      },
+      (msg) => errors.push(msg)
+    );
+    expect(ok).toBe(false);
+    expect(errors).toEqual(['Session expired. Please sign in again.']);
   });
 });

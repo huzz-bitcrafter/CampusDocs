@@ -45,25 +45,33 @@ export function StudioDrawer({
     }
   }, [prefilledTopic, onClearPrefilledTopic]);
 
-  // Poll any generating video artifacts
-  const hasGenerating = artifacts.some((a) => a.status === 'generating' || a.status === 'pending');
+  // Poll any pending/generating video artifacts individually via /media/{aid}
+  const generatingIds = artifacts
+    .filter((a) => a.status === 'generating' || a.status === 'pending')
+    .map((a) => a.id);
+  const generatingKey = generatingIds.join(',');
 
   useEffect(() => {
-    if (!isOpen || !hasGenerating) return;
+    if (!isOpen || !generatingKey) return;
     let active = true;
+    const idsToPoll = generatingKey.split(',').filter(Boolean);
     const timer = window.setInterval(async () => {
       try {
-        const latest = await apiClient.getMediaArtifacts(workspace.id);
-        if (active) onArtifactsUpdated(latest);
+        const refreshed = await Promise.all(
+          idsToPoll.map((id) => apiClient.getMediaArtifact(workspace.id, id))
+        );
+        if (!active) return;
+        const byId = new Map(refreshed.map((item) => [item.id, item]));
+        onArtifactsUpdated(artifacts.map((a) => byId.get(a.id) ?? a));
       } catch {
         // Ignore transient poll errors
       }
-    }, 750);
+    }, 900);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [isOpen, hasGenerating, workspace.id, onArtifactsUpdated]);
+  }, [isOpen, generatingKey, artifacts, workspace.id, onArtifactsUpdated]);
 
   useEffect(() => {
     if (!isOpen) return;
