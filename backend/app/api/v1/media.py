@@ -1,23 +1,33 @@
-"""Workspace-scoped Phase 5 Audio Overview and Media endpoints."""
+"""Workspace-scoped Phase 5 Audio Overview, Explainer Video, Polling, and Media Streaming endpoints."""
 
 from __future__ import annotations
 
+import re
 import uuid
+from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Response, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.api.v1.workspaces import media_artifact_to_out, require_owned_workspace
 from app.core.config import Settings, get_settings
-from app.core.security import get_current_user_id
+from app.core.errors import AppError
+from app.core.security import get_current_user_id, get_current_user_id_stream
+from app.db.models import Conversation, MediaArtifact, Message
 from app.db.session import get_db
 from app.schemas.chat import AudioOverviewPayloadOut
+from app.schemas.workspace import ExplainerVideoCreateIn, MediaArtifactOut
 from app.services.audio_service import (
     PiperTtsService,
     build_audio_overview_payload,
     prepare_audio_overview_artifact,
     process_audio_overview_synthesis,
 )
+from app.services.embedding_service import EmbeddingService, get_embedding_service
 from app.services.llm_service import GeminiClient
+from app.services.vector_service import VectorService, get_active_document_ids, get_vector_service
+from app.services.video_service import ExplainerVideoService, process_explainer_video_generation
 
 router = APIRouter(prefix="/workspaces/{wid}", tags=["media"])
 
@@ -28,6 +38,41 @@ def get_audio_llm_client(settings: Settings = Depends(get_settings)) -> GeminiCl
 
 def get_piper_tts_service(settings: Settings = Depends(get_settings)) -> PiperTtsService:
     return PiperTtsService(settings=settings)
+
+
+def get_explainer_video_service(
+    settings: Settings = Depends(get_settings),
+    embedding_service: EmbeddingService = Depends(get_embedding_service),
+    vector_service: VectorService = Depends(get_vector_service),
+) -> ExplainerVideoService:
+    return ExplainerVideoService(
+        settings=settings,
+        embedding_service=embedding_service,
+        vector_service=vector_service,
+    )
+
+
+def _require_workspace_media(
+    wid: uuid.UUID,
+    aid: uuid.UUID,
+    user_id: uuid.UUID,
+    db: Session,
+) -> MediaArtifact:
+    require_owned_workspace(wid, user_id, db)
+    art = db.get(MediaArtifact, aid)
+    if art is None or art.workspace_id != wid:
+        raise AppError(
+            code="MEDIA_NOT_FOUND",
+            message="Media artifact not found in this workspace.",
+            status_code=404,
+        )
+    return art
+
+
+def _safe_download_filename(art: MediaArtifact, ext: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", (art.topic or art.artifact_type).strip()).strip("_")
+    base = (slug or art.artifact_type)[:60]
+    return f"{base}_{str(art.id)[:8]}.{ext.lstrip('.')}"
 
 
 @router.post(
@@ -59,3 +104,148 @@ def create_message_audio_overview(
             tts_service=tts_service,
         )
     return build_audio_overview_payload(artifact, cached=cached)
+
+
+@router.post(
+    "/explainer-videos",
+    response_model=MediaArtifactOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def create_explainer_video(
+    wid: uuid.UUID,
+    payload: ExplainerVideoCreateIn,
+    background_tasks: BackgroundTasks,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    video_service: ExplainerVideoService = Depends(get_explainer_video_service),
+) -> MediaArtifactOut:
+    require_owned_workspace(wid, user_id, db)
+    get_active_document_ids(db, wid)
+
+    cleaned_topic = payload.topic.strip()
+    if not cleaned_topic:
+        raise AppError(
+            code="VALIDATION_ERROR",
+            message="Explainer topic cannot be empty.",
+            status_code=422,
+        )
+
+    linked_msg_id: uuid.UUID | None = None
+    if payload.message_id is not None:
+        msg = db.get(Message, payload.message_id)
+        if msg is not None:
+            conv = db.get(Conversation, msg.conversation_id)
+            if conv is not None and conv.workspace_id == wid:
+                linked_msg_id = msg.id
+
+    artifact = MediaArtifact(
+        id=uuid.uuid4(),
+        workspace_id=wid,
+        message_id=linked_msg_id,
+        artifact_type="explainer_video",
+        topic=cleaned_topic[:255],
+        script_text=None,
+        storyboard_json=[],
+        citations_json=[],
+        file_path=None,
+        duration_seconds=0,
+        status="pending",
+        pipeline_step="storyboard",
+        error_message=None,
+    )
+    db.add(artifact)
+    db.commit()
+    db.refresh(artifact)
+
+    background_tasks.add_task(
+        process_explainer_video_generation,
+        artifact.id,
+        user_id,
+        settings,
+        service=video_service,
+    )
+    return media_artifact_to_out(artifact, settings)
+
+
+@router.get("/media/{aid}", response_model=MediaArtifactOut)
+def get_media_artifact(
+    wid: uuid.UUID,
+    aid: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> MediaArtifactOut:
+    art = _require_workspace_media(wid, aid, user_id, db)
+    return media_artifact_to_out(art, settings)
+
+
+@router.get("/media/{aid}/download")
+def download_media_artifact(
+    wid: uuid.UUID,
+    aid: uuid.UUID,
+    range_header: str | None = Header(default=None, alias="Range"),
+    user_id: uuid.UUID = Depends(get_current_user_id_stream),
+    db: Session = Depends(get_db),
+) -> Response:
+    art = _require_workspace_media(wid, aid, user_id, db)
+    if art.status != "ready" or not art.file_path:
+        raise AppError(
+            code="MEDIA_NOT_FOUND",
+            message="Media artifact is not ready for download.",
+            status_code=404,
+        )
+    art_path = Path(art.file_path)
+    if not art_path.is_file():
+        raise AppError(
+            code="MEDIA_NOT_FOUND",
+            message="Stored media file is missing on disk.",
+            status_code=404,
+        )
+
+    ext = art_path.suffix.lstrip(".").lower() or ("wav" if art.artifact_type == "audio_overview" else "mp4")
+    media_type = "audio/wav" if ext == "wav" else "video/mp4"
+    filename = _safe_download_filename(art, ext)
+    disposition = f'attachment; filename="{filename}"'
+    file_size = art_path.stat().st_size
+
+    if range_header and range_header.strip().lower().startswith("bytes=") and file_size > 0:
+        spec = range_header.strip()[6:].split(",", 1)[0].strip()
+        start_s, _, end_s = spec.partition("-")
+        try:
+            start = int(start_s) if start_s else 0
+            end = int(end_s) if end_s else file_size - 1
+        except ValueError:
+            start, end = 0, file_size - 1
+        start = max(0, start)
+        end = min(file_size - 1, end)
+        if start > end or start >= file_size:
+            return Response(
+                status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE,
+                headers={"Content-Range": f"bytes */{file_size}"},
+            )
+        length = (end - start) + 1
+        with art_path.open("rb") as fh:
+            fh.seek(start)
+            chunk = fh.read(length)
+        return Response(
+            content=chunk,
+            status_code=status.HTTP_206_PARTIAL_CONTENT,
+            media_type=media_type,
+            headers={
+                "Content-Range": f"bytes {start}-{end}/{file_size}",
+                "Accept-Ranges": "bytes",
+                "Content-Length": str(length),
+                "Content-Disposition": disposition,
+            },
+        )
+
+    return FileResponse(
+        path=art_path,
+        media_type=media_type,
+        filename=filename,
+        headers={
+            "Accept-Ranges": "bytes",
+            "Content-Disposition": disposition,
+        },
+    )

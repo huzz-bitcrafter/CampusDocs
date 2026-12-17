@@ -65,6 +65,30 @@ def require_owned_workspace(
     return ws
 
 
+def media_artifact_to_out(a: MediaArtifact, settings: Settings) -> MediaArtifactOut:
+    """Serialize a MediaArtifact ORM row into the frozen MediaArtifact API contract."""
+    is_ready = bool(a.file_path and a.status == "ready")
+    return MediaArtifactOut(
+        id=a.id,
+        workspace_id=a.workspace_id,
+        message_id=a.message_id,
+        artifact_type=a.artifact_type,
+        topic=a.topic,
+        status=a.status,
+        pipeline_step=a.pipeline_step,
+        duration_seconds=a.duration_seconds,
+        citations=a.citations_json or [],
+        storyboard=a.storyboard_json or [],
+        download_url=(
+            f"{settings.API_V1_PREFIX}/workspaces/{a.workspace_id}/media/{a.id}/download"
+            if is_ready
+            else None
+        ),
+        error_message=a.error_message,
+        created_at=a.created_at,
+    )
+
+
 def _workspace_to_out(ws: Workspace, doc_count: int) -> WorkspaceOut:
     return WorkspaceOut(
         id=ws.id,
@@ -255,25 +279,4 @@ def get_workspace_media(
         .where(MediaArtifact.workspace_id == ws.id)
         .order_by(MediaArtifact.created_at.desc())
     ).all()
-    return [
-        MediaArtifactOut(
-            id=a.id,
-            workspace_id=a.workspace_id,
-            message_id=a.message_id,
-            artifact_type=a.artifact_type,
-            topic=a.topic,
-            status=a.status,
-            pipeline_step=a.pipeline_step,
-            duration_seconds=a.duration_seconds,
-            citations=a.citations_json or [],
-            storyboard=a.storyboard_json or [],
-            download_url=(
-                f"{settings.API_V1_PREFIX}/workspaces/{ws.id}/media/{a.id}/download"
-                if a.file_path
-                else None
-            ),
-            error_message=a.error_message,
-            created_at=a.created_at,
-        )
-        for a in artifacts
-    ]
+    return [media_artifact_to_out(a, settings) for a in artifacts]

@@ -105,11 +105,11 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("getMediaArtifacts", "GET", "/api/v1/workspaces/{wid}/media", "MediaArtifact[]", False),
         ("getHealth", "GET", "/api/v1/health", "HealthStatus", False),
         ("getQuota", "GET", "/api/v1/usage/quota", "QuotaSnapshot", False),
-        # Phase 5 deferred media routes
-        ("generateAudioOverview", "POST", "/api/v1/workspaces/{wid}/messages/{mid}/audio-overview", "AudioOverviewPayload", True),
-        ("createExplainerVideo", "POST", "/api/v1/workspaces/{wid}/explainer-videos", "MediaArtifact", True),
-        ("getMediaArtifact", "GET", "/api/v1/workspaces/{wid}/media/{aid}", "MediaArtifact", True),
-        ("getMediaDownloadUrl", "GET", "/api/v1/workspaces/{wid}/media/{aid}/download", "FileResponse", True),
+        # Phase 5 media routes (now live)
+        ("generateAudioOverview", "POST", "/api/v1/workspaces/{wid}/messages/{mid}/audio-overview", "AudioOverviewPayload", False),
+        ("createExplainerVideo", "POST", "/api/v1/workspaces/{wid}/explainer-videos", "MediaArtifact", False),
+        ("getMediaArtifact", "GET", "/api/v1/workspaces/{wid}/media/{aid}", "MediaArtifact", False),
+        ("getMediaDownloadUrl", "GET", "/api/v1/workspaces/{wid}/media/{aid}/download", "FileResponse", False),
     ]
 
 
@@ -409,6 +409,33 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
         )
         assert no_src.status_code == 400
         assert no_src.json()["error"]["code"] == "NO_ACTIVE_SOURCES"
+
+        no_vid_src = client.post(
+            f"{api}/workspaces/{wid}/explainer-videos",
+            json={"topic": "TCP Congestion Control"},
+            headers=headers,
+        )
+        assert no_vid_src.status_code == 400
+        assert no_vid_src.json()["error"]["code"] == "NO_ACTIVE_SOURCES"
+
+        media_list = client.get(f"{api}/workspaces/{wid}/media", headers=headers)
+        assert media_list.status_code == 200
+        assert isinstance(media_list.json(), list)
+
+        missing_aid = str(uuid.uuid4())
+        miss_art = client.get(f"{api}/workspaces/{wid}/media/{missing_aid}", headers=headers)
+        assert miss_art.status_code == 404
+        assert miss_art.json()["error"]["code"] == "MEDIA_NOT_FOUND"
+
+        unauth_dl = client.get(f"{api}/workspaces/{wid}/media/{missing_aid}/download")
+        assert unauth_dl.status_code == 401
+        assert unauth_dl.json()["error"]["code"] == "AUTH_UNAUTHORIZED"
+
+        miss_dl = client.get(
+            f"{api}/workspaces/{wid}/media/{missing_aid}/download?access_token={token}"
+        )
+        assert miss_dl.status_code == 404
+        assert miss_dl.json()["error"]["code"] == "MEDIA_NOT_FOUND"
 
         quota = client.get(f"{api}/usage/quota", headers=headers)
         assert quota.status_code == 200
