@@ -158,7 +158,13 @@ export function SettingsModal({
                 </span>
               </div>
               <span className="font-mono-code text-[11px] font-medium text-[var(--text-secondary)]">
-                {quota?.model ?? 'gemini-2.5-flash'} · Free Tier
+                {quota?.model ||
+                  (health as (HealthStatus & { gemini_model?: string; model?: string }) | null)
+                    ?.gemini_model ||
+                  (health as (HealthStatus & { gemini_model?: string; model?: string }) | null)
+                    ?.model ||
+                  'gemini-3.5-flash-lite'}{' '}
+                · Free Tier
               </span>
             </div>
 
@@ -204,7 +210,7 @@ export function SettingsModal({
             <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-[12px]">
               <span className="text-[var(--text-secondary)]">Response Cache Hit Rate</span>
               <span className="font-mono-code font-medium text-[var(--text-primary)]">
-                {Math.round((quota?.cache_hit_rate ?? 0.34) * 100)}% saved
+                {Math.round((quota?.cache_hit_rate ?? 0) * 100)}% saved
               </span>
             </div>
           </div>

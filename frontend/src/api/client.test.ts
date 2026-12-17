@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SettingsModal } from '../components/common/SettingsModal';
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -256,5 +259,26 @@ describe('apiClient live mode glue', () => {
     expect(polled.download_url).toBe(
       'http://localhost:8000/api/v1/workspaces/ws1/media/art-1/download?access_token=jwt-phase5'
     );
+  });
+
+  it('SettingsModal falls back to gemini-3.5-flash-lite and 0% saved when quota is absent', () => {
+    const html = renderToStaticMarkup(
+      createElement(SettingsModal, {
+        isOpen: true,
+        onClose: () => {},
+        theme: 'dark',
+        onSetTheme: () => {},
+        isSttSupported: true,
+        isTtsSupported: true,
+        autoSpeakVoice: false,
+        onToggleAutoSpeak: () => {},
+        simulate429: false,
+        onToggleSimulate429: () => {},
+      })
+    );
+    expect(html).toContain('gemini-3.5-flash-lite');
+    expect(html).toContain('0% saved');
+    expect(html).not.toContain('gemini-2.5-flash');
+    expect(html).not.toContain('34%');
   });
 });
