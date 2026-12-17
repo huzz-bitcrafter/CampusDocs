@@ -179,4 +179,46 @@ describe('ragLogic', () => {
       validateCoverImageFile({ type: 'image/jpeg', size: MAX_COVER_IMAGE_BYTES + 1 }).valid
     ).toBe(false);
   });
+
+  it('parseCitationSegments keeps numeric-array content like [3, 3, 2] as plain text while rendering valid [1][2] citations', () => {
+    const citations: Citation[] = [
+      {
+        index: 1,
+        document_id: 'doc-1',
+        file_name: 'Unit4_Deadlocks_Bankers.pdf',
+        page_number: 2,
+        chunk_id: 'doc-1_p2_c0',
+        excerpt: 'Available = [3, 3, 2]',
+        score: 0.9,
+      },
+      {
+        index: 2,
+        document_id: 'doc-1',
+        file_name: 'Unit4_Deadlocks_Bankers.pdf',
+        page_number: 3,
+        chunk_id: 'doc-1_p3_c0',
+        excerpt: 'Safe sequence check',
+        score: 0.87,
+      },
+      {
+        index: 3,
+        document_id: 'doc-1',
+        file_name: 'Unit4_Deadlocks_Bankers.pdf',
+        page_number: 4,
+        chunk_id: 'doc-1_p4_c0',
+        excerpt: 'Need matrix',
+        score: 0.84,
+      },
+    ];
+
+    const arraySegments = parseCitationSegments(
+      'With Available = [3, 3, 2] and Need = [3][3][2], Banker checks safety [1][2].',
+      citations
+    );
+    const chipIndices = arraySegments
+      .filter((s) => s.type === 'citation')
+      .map((s) => s.citationIndex);
+    expect(chipIndices).toEqual([1, 2]);
+    expect(arraySegments.some((s) => s.type === 'text' && s.value === '[3, 3, 2]')).toBe(true);
+  });
 });
