@@ -86,3 +86,9 @@ class MediaArtifactOut(BaseModel):
     download_url: str | None = None
     error_message: str | None = None
     created_at: datetime
+
+
+class ExplainerVideoCreateIn(BaseModel):
+    topic: str = Field(..., min_length=1, max_length=255)
+    message_id: UUID | None = None
+    conversation_id: UUID | None = None
