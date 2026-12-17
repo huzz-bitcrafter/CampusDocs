@@ -15,6 +15,7 @@ from app.core.security import get_current_user_id
 from app.db.models import ApiUsageLog, Conversation, Message
 from app.db.session import check_db_connectivity, get_db
 from app.schemas.health import HealthStatusOut, QuotaSnapshotOut
+from app.services.audio_service import is_piper_available
 from app.services.llm_service import SlidingWindowRateLimiter, get_process_limiter
 from app.services.vector_service import VectorService, get_vector_service
 
@@ -42,6 +43,7 @@ def get_health(
         chroma_ok = False
 
     ffmpeg_ok = shutil.which("ffmpeg") is not None
+    piper_ok = is_piper_available(settings)
     gemini_ok = bool(settings.GEMINI_API_KEY.strip())
     overall = "ok" if (db_ok and chroma_ok) else "degraded"
 
@@ -50,6 +52,7 @@ def get_health(
         db="connected" if db_ok else "disconnected",
         chroma="connected" if chroma_ok else "disconnected",
         ffmpeg="available" if ffmpeg_ok else "unavailable",
+        piper="available" if piper_ok else "unavailable",
         gemini_configured=gemini_ok,
         mode="live",
     )

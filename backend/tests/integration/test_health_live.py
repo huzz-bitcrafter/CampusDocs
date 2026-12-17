@@ -49,6 +49,7 @@ def test_health_live_payload_and_schema_tables() -> None:
         "db",
         "chroma",
         "ffmpeg",
+        "piper",
         "gemini_configured",
         "mode",
     }
@@ -56,6 +57,7 @@ def test_health_live_payload_and_schema_tables() -> None:
     assert body["db"] == "connected"
     assert body["chroma"] == "connected"
     assert body["ffmpeg"] in ("available", "simulated", "unavailable")
+    assert body["piper"] in ("available", "unavailable", "simulated")
     assert body["gemini_configured"] is True
     assert body["mode"] == "live"
 
