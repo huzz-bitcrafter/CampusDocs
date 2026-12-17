@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     TTS_PROVIDER: str = "piper"
     TTS_PIPER_VOICE: str = "en_US-amy-medium"
+    PIPER_BIN_PATH: str = ""
+    PIPER_VOICE_MODEL_PATH: str = ""
+    PIPER_VOICE_CONFIG_PATH: str = ""
+    PIPER_SAMPLE_RATE_HZ: int = 22050
+    PIPER_TIMEOUT_SECONDS: int = 60
 
     CHROMA_PERSIST_DIR: str = "data/chroma"
     STORAGE_DIR: str = "data"

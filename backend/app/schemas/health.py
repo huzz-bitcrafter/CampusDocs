@@ -13,6 +13,7 @@ class HealthStatusOut(BaseModel):
     db: Literal["connected", "disconnected", "mock"]
     chroma: Literal["connected", "disconnected", "mock"]
     ffmpeg: Literal["available", "unavailable", "simulated"]
+    piper: Literal["available", "unavailable", "simulated"] = "unavailable"
     gemini_configured: bool
     mode: Literal["mock", "live"]
 
