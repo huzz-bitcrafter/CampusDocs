@@ -15,9 +15,9 @@ from app.core.errors import AppError
 from app.db.models import Document, DocumentPage
 from app.db.session import create_db_engine
 from app.services.chunking_service import ChunkingService
-from app.services.embedding_service import EmbeddingService
+from app.services.embedding_service import get_shared_embedding_service
 from app.services.pdf_service import PdfService
-from app.services.vector_service import VectorService
+from app.services.vector_service import get_shared_vector_service
 
 logger = logging.getLogger("campusdocs.ingestion")
 
@@ -91,12 +91,12 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
                 db.add(doc)
                 db.commit()
 
-                embeddings = EmbeddingService(
+                embeddings = get_shared_embedding_service(
                     model_name=settings.EMBEDDING_MODEL,
                     batch_size=32,
                 ).embed_texts([c.text for c in chunks])
 
-                VectorService(settings.chroma_root).upsert_chunks(
+                get_shared_vector_service(settings.chroma_root).upsert_chunks(
                     ids=[c.chunk_id for c in chunks],
                     documents=[c.text for c in chunks],
                     embeddings=embeddings,

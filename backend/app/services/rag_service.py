@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import uuid
+from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,14 +17,19 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.models import Document
-from app.services.embedding_service import EmbeddingService
+from app.services.embedding_service import EmbeddingService, get_shared_embedding_service
 from app.services.llm_service import (
     SYSTEM_GROUNDED_INSTRUCTION,
     GeminiClient,
     build_grounded_prompt,
     compute_query_cache_key,
 )
-from app.services.vector_service import ACTIVE_DOCUMENT_STATUSES, DEFAULT_TOP_K, VectorService
+from app.services.vector_service import (
+    ACTIVE_DOCUMENT_STATUSES,
+    DEFAULT_TOP_K,
+    VectorService,
+    get_shared_vector_service,
+)
 
 logger = logging.getLogger("campusdocs.rag")
 
@@ -185,6 +193,43 @@ class CitationValidator:
         )
 
 
+_PROCESS_RAG_CACHE: OrderedDict[tuple[str, str], tuple[str, list[dict[str, Any]], bool, str]] = (
+    OrderedDict()
+)
+_PROCESS_RAG_CACHE_LOCK = threading.Lock()
+_MAX_PROCESS_RAG_CACHE = 256
+
+
+def _cache_get(store_key: str, cache_key: str) -> tuple[str, list[dict[str, Any]], bool, str] | None:
+    key = (store_key, cache_key)
+    with _PROCESS_RAG_CACHE_LOCK:
+        entry = _PROCESS_RAG_CACHE.get(key)
+        if entry is not None:
+            _PROCESS_RAG_CACHE.move_to_end(key)
+        return entry
+
+
+def _cache_put(
+    store_key: str,
+    cache_key: str,
+    answer: str,
+    citations: list[dict[str, Any]],
+    insufficient_evidence: bool,
+    model_name: str,
+) -> None:
+    key = (store_key, cache_key)
+    with _PROCESS_RAG_CACHE_LOCK:
+        _PROCESS_RAG_CACHE[key] = (
+            answer,
+            list(citations),
+            insufficient_evidence,
+            model_name,
+        )
+        _PROCESS_RAG_CACHE.move_to_end(key)
+        while len(_PROCESS_RAG_CACHE) > _MAX_PROCESS_RAG_CACHE:
+            _PROCESS_RAG_CACHE.popitem(last=False)
+
+
 class RagService:
     """Orchestrates workspace-scoped retrieval, threshold refusal, Gemini answering, and citation check."""
 
@@ -197,8 +242,10 @@ class RagService:
         citation_validator: CitationValidator | None = None,
     ) -> None:
         self.settings = settings
-        self.embedding_service = embedding_service or EmbeddingService(settings.EMBEDDING_MODEL)
-        self.vector_service = vector_service or VectorService(settings.chroma_root)
+        self.embedding_service = embedding_service or get_shared_embedding_service(
+            settings.EMBEDDING_MODEL
+        )
+        self.vector_service = vector_service or get_shared_vector_service(settings.chroma_root)
         self.llm_client = llm_client
         self.citation_validator = citation_validator or CitationValidator()
 
@@ -236,6 +283,7 @@ class RagService:
         question: str,
         *,
         history: list[dict[str, str]] | None = None,
+        history_loader: Callable[[], list[dict[str, str]]] | None = None,
         selected_context: dict[str, Any] | None = None,
         endpoint: str = "/query",
     ) -> RagQueryResult:
@@ -247,8 +295,24 @@ class RagService:
             question=question,
             selected_context=selected_context,
         )
+        store_key = str(self.vector_service.persist_dir.resolve())
 
-        # Check deterministic response cache before running embeddings or Gemini
+        mem_hit = _cache_get(store_key, cache_key)
+        if mem_hit is not None:
+            ans, cites, insuff, model_name = mem_hit
+            return RagQueryResult(
+                answer=ans,
+                citations=list(cites),
+                insufficient_evidence=insuff,
+                cached=True,
+                model_name=model_name,
+                prompt_tokens=0,
+                completion_tokens=0,
+                query_cache_key=cache_key,
+                best_similarity=1.0,
+            )
+
+        # Check deterministic DB response cache before running embeddings or Gemini
         if self.llm_client is not None:
             cached_msg = self.llm_client.lookup_cached_message(db, workspace_id, cache_key)
         else:
@@ -259,17 +323,23 @@ class RagService:
             ).lookup_cached_message(db, workspace_id, cache_key)
 
         if cached_msg is not None:
+            cites = list(cached_msg.citations_json or [])
+            insuff = bool(cached_msg.insufficient_evidence)
+            model_name = cached_msg.model_name or self.settings.GEMINI_MODEL
+            _cache_put(store_key, cache_key, cached_msg.content, cites, insuff, model_name)
             return RagQueryResult(
                 answer=cached_msg.content,
-                citations=list(cached_msg.citations_json or []),
-                insufficient_evidence=bool(cached_msg.insufficient_evidence),
+                citations=cites,
+                insufficient_evidence=insuff,
                 cached=True,
-                model_name=cached_msg.model_name or self.settings.GEMINI_MODEL,
+                model_name=model_name,
                 prompt_tokens=0,
                 completion_tokens=0,
                 query_cache_key=cache_key,
                 best_similarity=1.0,
             )
+
+        resolved_history = history if history is not None else (history_loader() if history_loader else None)
 
         is_overview = _is_overview_query(question) and not (
             selected_context and selected_context.get("excerpt")
@@ -308,7 +378,7 @@ class RagService:
         prompt, capped_chunks = build_grounded_prompt(
             question=question,
             chunks=hits,
-            history=history,
+            history=resolved_history,
             selected_context=selected_context,
             max_context_chars=self.settings.MAX_CONTEXT_CHARS,
             max_history_turns=self.settings.MAX_HISTORY_TURNS,
@@ -333,6 +403,14 @@ class RagService:
         )
 
         validated = self.citation_validator.validate(llm_res.text, capped_chunks)
+        _cache_put(
+            store_key,
+            cache_key,
+            validated.answer,
+            validated.citations,
+            validated.insufficient_evidence,
+            llm_res.model_name,
+        )
         return RagQueryResult(
             answer=validated.answer,
             citations=validated.citations,

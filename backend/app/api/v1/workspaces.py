@@ -27,7 +27,7 @@ from app.schemas.workspace import (
     WorkspaceUpdate,
 )
 from app.services.storage_service import StorageService
-from app.services.vector_service import VectorService
+from app.services.vector_service import VectorService, get_vector_service
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
@@ -173,9 +173,10 @@ def delete_workspace(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    vector_service: VectorService = Depends(get_vector_service),
 ) -> None:
     ws = require_owned_workspace(wid, user_id, db)
-    VectorService(settings.chroma_root).delete_workspace_chunks(ws.id)
+    vector_service.delete_workspace_chunks(ws.id)
     for folder in (
         settings.storage_root / "uploads" / str(ws.id),
         settings.storage_root / "media" / str(ws.id),

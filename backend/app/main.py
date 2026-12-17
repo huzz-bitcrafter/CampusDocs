@@ -12,6 +12,8 @@ from app.api.v1 import api_v1_router
 from app.core.config import Settings, get_settings, validate_runtime_settings
 from app.core.errors import AppError, app_error_handler, validation_error_handler
 from app.core.logging import configure_logging
+from app.services.embedding_service import get_shared_embedding_service
+from app.services.vector_service import get_shared_vector_service
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -21,6 +23,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         validate_runtime_settings(settings)
+        _app.state.embedding_service = get_shared_embedding_service(settings.EMBEDDING_MODEL)
+        _app.state.vector_service = get_shared_vector_service(settings.chroma_root)
         yield
 
     application = FastAPI(

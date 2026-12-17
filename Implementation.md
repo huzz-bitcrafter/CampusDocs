@@ -10,11 +10,13 @@
 
 | Phase | Spec Window (`Phases.md`) | Status | PRs | Key Verification Outcome |
 | :--- | :--- | :--- | :--- | :--- |
-| **Phase 1 — Specs & Walking Skeleton** | `W1` (`30 Nov – 6 Dec`) | **COMPLETE** | `#1–#3` | Repo published, frozen UI baseline (`48` files), `POC-1..3` / early `POC-5`, FastAPI scaffold (`12` pytest) |
-| **Phase 2 — Core Workspace & PDF Backend** | `W2–W3` (`7–20 Dec`) | **COMPLETE** | `#4–#9` | Alembic `8`-table schema, PDF validation (`202` `{uploaded, rejected}`), PyMuPDF + `900/120` chunking + `all-MiniLM-L6-v2` + ChromaDB ingestion, `?access_token=` streaming, atomic deletion (`0` residual vectors), customization/cover upload, formal `POC-3` & `POC-5` |
-| **Phase 3 — Production RAG & Gemini Guardrails** | `W4–W5` (`21 Dec – 3 Jan`) | **COMPLETE** | `#10–#19` | Unconditional `$and` workspace + active-doc scoping + AST guard, rate-limited/cached `GeminiClient` + telemetry, `CitationValidator`, nested `QueryResponse`, `/usage/quota`, Vitest migration, spec contract sync, live `POC-4`/`POC-6`, hardening |
-| **Phase 4 — Frontend ↔ Backend Live Integration** | `W5–W6` (`28 Dec – 10 Jan`) | **COMPLETE** | `#20–#28` | OpenAPI audit (`24/24`), live `VITE_USE_MOCK_API="false"` UI verified across `T2–T7` in Chrome, `Downloads\campusdocs` catalog parity (`13` workspaces, `16` grounded chats), W6-Exit MVP Demo **`9/9 PASS`**, `Guide Table 4` baselines (`42` pytest, `15` Vitest, `0` `tsc` errors) |
-| **Phase 5 — Voice, Audio Overviews & Explainer MP4** | `W6–W8` | **NEXT UP** | — | Hard gate passed; pending `piper` TTS narration, `/audio-overview`, `/explainer-videos` (`Pillow` + `ffmpeg`), & cache-hit singleton optimization |
+| **Phase 1 — Project Foundation & Walking Skeleton** | `W1: 30 Nov – 6 Dec 2026` | **COMPLETE** | `#1–#3` | Repo published, frozen UI baseline (`48` files), `POC-1..3` / early `POC-5`, FastAPI scaffold (`12` pytest) |
+| **Phase 2 — Workspace & Document Management** | `W2–W3: 7 – 20 Dec 2026` | **COMPLETE** | `#4–#9` | Alembic `8`-table schema, PDF validation (`202` `{uploaded, rejected}`), PyMuPDF + `900/120` chunking + `all-MiniLM-L6-v2` + ChromaDB ingestion, `?access_token=` streaming, atomic deletion (`0` residual vectors), customization/cover upload, formal `POC-3` & `POC-5` |
+| **Phase 3 — Production RAG Pipeline & Gemini Guardrails** | `W4–W5: 21 Dec 2026 – 3 Jan 2027` | **COMPLETE** | `#10–#19` | Unconditional `$and` workspace + active-doc scoping + AST guard, rate-limited/cached `GeminiClient` + telemetry, `CitationValidator`, nested `QueryResponse`, `/usage/quota`, Vitest migration, spec contract sync, live `POC-4`/`POC-6`, hardening |
+| **Phase 4 — Frontend–Backend Integration & Core MVP** | `W5–W6: 28 Dec 2026 – 10 Jan 2027` | **COMPLETE** | `#20–#28` | OpenAPI audit (`24/24`), live `VITE_USE_MOCK_API="false"` UI verified across `T2–T7` in Chrome, `Downloads\campusdocs` catalog parity (`13` workspaces, `16` grounded chats), W6-Exit MVP Demo **`9/9 PASS`**, `Guide Table 4` baselines (`42` pytest, `15` Vitest, `0` `tsc` errors) |
+| **Phase 5 — Voice Interaction, Audio Overviews & Explainer Video** | `W7–W8: 11 – 24 Jan 2027` | **IN PROGRESS** | `#30–#37` | `T0` process-wide `VectorService` / `EmbeddingService` singletons (`docs/poc/phase5_baseline.md`), `piper` TTS narration, `/audio-overview`, `/explainer-videos` (`Pillow` + `ffmpeg`), `POC-7` / `POC-8`, `W7–W8` exits |
+
+> **Schedule Window Errata (`docs/specs/Phases.md` alignment):** Phase names and exact spec windows above match the headings in `docs/specs/Phases.md` (`Phase 5` was previously mislabeled `W6–W8` here and is corrected to `W7–W8: 11 – 24 Jan 2027`). Per `Phases.md`, `W5` (`28 Dec – 3 Jan`) intentionally overlaps Phase 3's final backend/RAG tasks with Phase 4's UI shell start, and `W8` (`18 – 24 Jan`) overlaps Phase 5 video completion with Phase 6 hardening; in actual execution, Phase 4 ran sequentially after Phase 3 PRs merged (`#20–#28`), and Phase 5 follows on `W7–W8`.
 
 ---
 
@@ -28,6 +30,8 @@ Every task landed on an isolated branch (`phase<N>/<slug>`), passed tests, and m
 | `#1` | `docs/repo-publication` | `b4def7a` | `e3111cb` | Published `README.md`, operations guides, solo-mode `Rules.md §5.1` on top of initial commit `ae72dac` |
 | `#2` | `docs/memory-update` | `2853b16` | `6d9abad` | Recorded repo publication & branch protection state in `Memory.md` |
 | `#3` | `phase2/backend-scaffold` | `984a72a`, `6f71d05`, `516fe6c`, `6211e46` | `b5be71c` | Merged W1 walking skeleton (`scripts/extract_pdf.py`), FastAPI scaffold, initial `12` tests |
+
+> **Pre-PR Original History Footnote (`48082be`):** Commit `48082be` (`chore(phase1): add backend requirements.txt and root .env.example`, authored before branch protection/PR workflow on top of initial commit `ae72dac`, along with `69df27d` `poc(rag): add POC-1..4 walking skeleton and empirical run outputs`) landed directly in the initial repository setup before `PR #1–#3` and is therefore omitted from the PR-numbered table rows above.
 
 ### Phase 2 & Phase 3 (`PR #4–#19`)
 | PR | Task / Branch | Feature SHA | Merge SHA | Verified Tests & Deliverables |

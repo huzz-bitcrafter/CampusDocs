@@ -26,7 +26,7 @@ from app.schemas.document import (
 )
 from app.services.ingestion_service import process_document_ingestion
 from app.services.storage_service import StorageService
-from app.services.vector_service import VectorService
+from app.services.vector_service import VectorService, get_vector_service
 
 router = APIRouter(prefix="/workspaces/{wid}/documents", tags=["documents"])
 
@@ -246,9 +246,10 @@ def delete_document(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    vector_service: VectorService = Depends(get_vector_service),
 ) -> None:
     doc = _require_workspace_document(wid, did, user_id, db)
-    VectorService(settings.chroma_root).delete_document_chunks(doc.id)
+    vector_service.delete_document_chunks(doc.id)
     StorageService(settings).delete_file(doc.stored_path)
     db.delete(doc)
     db.commit()
