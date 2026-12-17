@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SettingsModal } from '../components/common/SettingsModal';
 import { UploadDropzone } from '../components/documents/UploadDropzone';
+import { runSafeDocumentToggle } from '../pages/DocumentsManagerPage';
+import { CampusDocsApiError } from '../types/api';
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -305,5 +307,20 @@ describe('apiClient live mode glue', () => {
     );
     expect(html).toContain('PDF only (.pdf)');
     expect(html).not.toContain('`.pdf`');
+  });
+
+  it('runSafeDocumentToggle catches mid-session 401 rejections and forwards error text cleanly', async () => {
+    const errors: string[] = [];
+    const ok = await runSafeDocumentToggle(
+      async () => {
+        throw new CampusDocsApiError(
+          { code: 'AUTH_UNAUTHORIZED', message: 'Session expired. Please sign in again.' },
+          401
+        );
+      },
+      (msg) => errors.push(msg)
+    );
+    expect(ok).toBe(false);
+    expect(errors).toEqual(['Session expired. Please sign in again.']);
   });
 });
