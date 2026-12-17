@@ -161,7 +161,7 @@ export function UploadDropzone({
               Drag & drop course PDFs here
             </p>
             <p className="text-[12px] text-[var(--text-muted)] mt-1">
-              PDF only (`.pdf`) · Max 25 MB per file · Up to {MAX_WORKSPACE_DOCS} PDFs per workspace
+              PDF only (.pdf) · Max 25 MB per file · Up to {MAX_WORKSPACE_DOCS} PDFs per workspace
             </p>
 
             <input

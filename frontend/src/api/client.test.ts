@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SettingsModal } from '../components/common/SettingsModal';
+import { UploadDropzone } from '../components/documents/UploadDropzone';
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -280,5 +281,29 @@ describe('apiClient live mode glue', () => {
     expect(html).toContain('0% saved');
     expect(html).not.toContain('gemini-2.5-flash');
     expect(html).not.toContain('34%');
+  });
+
+  it('UploadDropzone displays .pdf without literal markdown backticks', () => {
+    const html = renderToStaticMarkup(
+      createElement(UploadDropzone, {
+        isOpen: true,
+        onClose: () => {},
+        workspace: {
+          id: 'ws1',
+          user_id: 'u1',
+          name: 'CS302',
+          subject_code: 'CS302',
+          description: '',
+          doc_count: 1,
+          max_docs: 50,
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+        },
+        currentDocCount: 1,
+        onUploadComplete: () => {},
+      })
+    );
+    expect(html).toContain('PDF only (.pdf)');
+    expect(html).not.toContain('`.pdf`');
   });
 });
