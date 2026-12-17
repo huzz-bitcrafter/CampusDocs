@@ -6,14 +6,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.workspaces import require_owned_workspace
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user_id
-from app.db.models import Conversation, MediaArtifact, Message
+from app.db.models import Conversation, MediaArtifact, Message, Workspace
 from app.db.session import get_db
 from app.schemas.chat import (
     AudioOverviewPayloadOut,
@@ -24,13 +24,23 @@ from app.schemas.chat import (
     QueryRequestIn,
     QueryResponseOut,
 )
+from app.services.embedding_service import EmbeddingService, get_embedding_service
 from app.services.rag_service import RagService
+from app.services.vector_service import VectorService, get_vector_service
 
 router = APIRouter(prefix="/workspaces/{wid}/conversations", tags=["chat"])
 
 
-def get_rag_service(settings: Settings = Depends(get_settings)) -> RagService:
-    return RagService(settings=settings)
+def get_rag_service(
+    settings: Settings = Depends(get_settings),
+    embedding_service: EmbeddingService = Depends(get_embedding_service),
+    vector_service: VectorService = Depends(get_vector_service),
+) -> RagService:
+    return RagService(
+        settings=settings,
+        embedding_service=embedding_service,
+        vector_service=vector_service,
+    )
 
 
 def _require_workspace_conversation(
@@ -39,15 +49,27 @@ def _require_workspace_conversation(
     user_id: uuid.UUID,
     db: Session,
 ) -> Conversation:
-    require_owned_workspace(wid, user_id, db)
-    conv = db.get(Conversation, cid)
-    if conv is None or conv.workspace_id != wid:
+    row = db.execute(
+        select(Workspace, Conversation)
+        .outerjoin(
+            Conversation,
+            (Conversation.id == cid) & (Conversation.workspace_id == Workspace.id),
+        )
+        .where(Workspace.id == wid)
+    ).first()
+    if row is None or row[0].user_id != user_id:
+        raise AppError(
+            code="WORKSPACE_FORBIDDEN",
+            message="Workspace not found or access denied.",
+            status_code=403,
+        )
+    if row[1] is None:
         raise AppError(
             code="CONVERSATION_NOT_FOUND",
             message="Conversation not found in this workspace.",
             status_code=404,
         )
-    return conv
+    return row[1]
 
 
 def _message_to_out(
@@ -174,19 +196,17 @@ def query_conversation(
             status_code=422,
         )
 
-    prior_count = int(
-        db.scalar(select(func.count(Message.id)).where(Message.conversation_id == conv.id)) or 0
-    )
-    recent_desc = db.scalars(
-        select(Message)
-        .where(Message.conversation_id == conv.id)
-        .order_by(Message.created_at.desc(), Message.role.asc())
-        .limit(4)
-    ).all()
-    history = [
-        {"role": m.role, "content": m.content}
-        for m in reversed(recent_desc)
-    ]
+    def _load_history() -> list[dict[str, str]]:
+        recent_desc = db.scalars(
+            select(Message)
+            .where(Message.conversation_id == conv.id)
+            .order_by(Message.created_at.desc(), Message.role.asc())
+            .limit(4)
+        ).all()
+        return [
+            {"role": m.role, "content": m.content}
+            for m in reversed(recent_desc)
+        ]
 
     selected_ctx = payload.selected_context.model_dump() if payload.selected_context else None
     rag_res = rag_service.answer_query(
@@ -194,15 +214,26 @@ def query_conversation(
         user_id=user_id,
         workspace_id=wid,
         question=cleaned_question,
-        history=history,
+        history_loader=_load_history,
         selected_context=selected_ctx,
         endpoint=f"/workspaces/{wid}/conversations/{cid}/query",
     )
+
+    if conv.title == "New Study Conversation":
+        has_prior = (
+            db.scalar(
+                select(Message.id).where(Message.conversation_id == conv.id).limit(1)
+            )
+            is not None
+        )
+        if not has_prior:
+            conv.title = cleaned_question[:44]
 
     now_user = datetime.now(timezone.utc)
     raw_asst = datetime.now(timezone.utc)
     now_asst = raw_asst if raw_asst > now_user else (now_user + timedelta(microseconds=1))
     user_msg = Message(
+        id=uuid.uuid4(),
         conversation_id=conv.id,
         role="user",
         input_mode=payload.input_mode,
@@ -213,6 +244,7 @@ def query_conversation(
         created_at=now_user,
     )
     assistant_msg = Message(
+        id=uuid.uuid4(),
         conversation_id=conv.id,
         role="assistant",
         input_mode="text",
@@ -226,16 +258,10 @@ def query_conversation(
         completion_tokens=rag_res.completion_tokens,
         created_at=now_asst,
     )
-    db.add(user_msg)
-    db.add(assistant_msg)
-
-    if conv.title == "New Study Conversation" and prior_count == 0:
-        conv.title = cleaned_question[:44]
+    db.add_all([user_msg, assistant_msg])
     conv.updated_at = now_asst
     db.add(conv)
     db.commit()
-    db.refresh(user_msg)
-    db.refresh(assistant_msg)
 
     return QueryResponseOut(
         user_message=_message_to_out(user_msg),

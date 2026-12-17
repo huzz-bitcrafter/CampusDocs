@@ -12,7 +12,7 @@ from app.core.config import get_settings
 
 
 def create_db_engine(database_url: str) -> Engine:
-    kwargs: dict = {"pool_pre_ping": True}
+    kwargs: dict = {"pool_pre_ping": False, "pool_recycle": 120}
     if database_url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     return create_engine(database_url, **kwargs)
@@ -26,7 +26,12 @@ def _get_cached_engine(database_url: str) -> Engine:
 def get_session_factory() -> sessionmaker[Session]:
     settings = get_settings()
     engine = _get_cached_engine(settings.DATABASE_URL)
-    return sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    return sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+        bind=engine,
+    )
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -42,10 +47,9 @@ def check_db_connectivity(database_url: str) -> bool:
     if not database_url.strip():
         return False
     try:
-        engine = create_db_engine(database_url)
+        engine = _get_cached_engine(database_url)
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-        engine.dispose()
         return True
     except Exception:
         return False

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
 
 import chromadb
+from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import Document
 
@@ -194,3 +197,36 @@ class VectorService:
 
     def delete_workspace_chunks(self, workspace_id: uuid.UUID | str) -> None:
         self.collection.delete(where={"workspace_id": str(workspace_id)})
+
+
+_VECTOR_SERVICE_CACHE: dict[tuple[str, str], VectorService] = {}
+_VECTOR_CACHE_LOCK = threading.Lock()
+
+
+def get_shared_vector_service(
+    persist_dir: Path,
+    collection_name: str = COLLECTION_NAME,
+) -> VectorService:
+    """Return a process-wide cached VectorService singleton keyed by resolved store path."""
+    resolved = str(Path(persist_dir).resolve())
+    key = (resolved, collection_name)
+    with _VECTOR_CACHE_LOCK:
+        svc = _VECTOR_SERVICE_CACHE.get(key)
+        if svc is None:
+            svc = VectorService(persist_dir=persist_dir, collection_name=collection_name)
+            _VECTOR_SERVICE_CACHE[key] = svc
+        return svc
+
+
+def get_vector_service(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> VectorService:
+    """FastAPI dependency returning app.state singleton or shared VectorService."""
+    state_svc = getattr(request.app.state, "vector_service", None)
+    if (
+        isinstance(state_svc, VectorService)
+        and state_svc.persist_dir.resolve() == settings.chroma_root.resolve()
+    ):
+        return state_svc
+    return get_shared_vector_service(settings.chroma_root)

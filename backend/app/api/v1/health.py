@@ -16,7 +16,7 @@ from app.db.models import ApiUsageLog, Conversation, Message
 from app.db.session import check_db_connectivity, get_db
 from app.schemas.health import HealthStatusOut, QuotaSnapshotOut
 from app.services.llm_service import SlidingWindowRateLimiter, get_process_limiter
-from app.services.vector_service import VectorService
+from app.services.vector_service import VectorService, get_vector_service
 
 router = APIRouter(tags=["health"])
 
@@ -28,12 +28,14 @@ def get_rate_limiter(
 
 
 @router.get("/health", response_model=HealthStatusOut)
-def get_health(settings: Settings = Depends(get_settings)) -> HealthStatusOut:
+def get_health(
+    settings: Settings = Depends(get_settings),
+    vec: VectorService = Depends(get_vector_service),
+) -> HealthStatusOut:
     db_ok = check_db_connectivity(settings.DATABASE_URL)
 
     chroma_ok = False
     try:
-        vec = VectorService(settings.chroma_root)
         _ = vec.collection.name
         chroma_ok = True
     except Exception:
