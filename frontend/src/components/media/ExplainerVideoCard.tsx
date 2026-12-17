@@ -12,6 +12,7 @@ import {
   Square,
 } from 'lucide-react';
 import type { MediaArtifact, VideoPipelineStep } from '../../types/api';
+import { apiClient } from '../../api/client';
 import { formatDuration } from '../../utils/ragLogic';
 
 interface ExplainerVideoCardProps {
@@ -48,12 +49,18 @@ export function ExplainerVideoCard({
 }: ExplainerVideoCardProps) {
   const [slideIdx, setSlideIdx] = useState(0);
   const [playingDeck, setPlayingDeck] = useState(false);
+  const hasLiveVideo = !apiClient.isMockMode && Boolean(artifact.download_url);
+  const [viewTab, setViewTab] = useState<'video' | 'slides'>(hasLiveVideo ? 'video' : 'slides');
 
   const slides = artifact.storyboard;
   const currentSlide = slides[slideIdx] ?? slides[0];
   const currentStepOrder = STEP_ORDER[artifact.pipeline_step] ?? 0;
   const uniqueSources = new Set(artifact.citations.map((c) => c.file_name)).size;
   const audioKey = `video-${artifact.id}-${slideIdx}`;
+
+  useEffect(() => {
+    if (hasLiveVideo) setViewTab('video');
+  }, [hasLiveVideo]);
 
   useEffect(() => {
     if (!playingDeck || artifact.status !== 'ready' || slides.length === 0) return;
@@ -105,11 +112,22 @@ export function ExplainerVideoCard({
             backgroundColor:
               artifact.status === 'ready'
                 ? 'color-mix(in srgb, var(--status-success) 14%, transparent)'
-                : 'color-mix(in srgb, var(--status-info) 14%, transparent)',
-            color: artifact.status === 'ready' ? 'var(--status-success)' : 'var(--status-info)',
+                : artifact.status === 'failed'
+                  ? 'color-mix(in srgb, var(--status-error) 14%, transparent)'
+                  : 'color-mix(in srgb, var(--status-info) 14%, transparent)',
+            color:
+              artifact.status === 'ready'
+                ? 'var(--status-success)'
+                : artifact.status === 'failed'
+                  ? 'var(--status-error)'
+                  : 'var(--status-info)',
           }}
         >
-          {artifact.status === 'ready' ? 'MP4 READY' : 'GENERATING'}
+          {artifact.status === 'ready'
+            ? 'MP4 READY'
+            : artifact.status === 'failed'
+              ? 'FAILED'
+              : 'GENERATING'}
         </span>
       </div>
 
@@ -145,10 +163,52 @@ export function ExplainerVideoCard({
         </div>
       </div>
 
-      {/* Slide Player Viewport */}
-      {artifact.status === 'ready' && currentSlide ? (
+      {/* Failed Artifact Alert */}
+      {artifact.status === 'failed' && (
+        <div className="p-3.5 text-[12px] text-[var(--status-error)]">
+          {artifact.error_message || 'Explainer video generation failed.'}
+        </div>
+      )}
+
+      {/* Video & Slide Player Viewport */}
+      {artifact.status === 'ready' && (currentSlide || hasLiveVideo) ? (
         <div className="p-3.5 space-y-3">
-          {/* Rendered Slide Preview */}
+          {hasLiveVideo && currentSlide && (
+            <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setViewTab('video')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  viewTab === 'video'
+                    ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                MP4 Player
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('slides')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  viewTab === 'slides'
+                    ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                Slides ({slides.length})
+              </button>
+            </div>
+          )}
+
+          {hasLiveVideo && viewTab === 'video' && artifact.download_url ? (
+            <video
+              controls
+              preload="metadata"
+              src={artifact.download_url}
+              aria-label={`Explainer video: ${artifact.topic}`}
+              className="w-full rounded-xl bg-black aspect-video border border-slate-700/80"
+            />
+          ) : currentSlide ? (
           <div className="rounded-xl bg-[#0F172A] text-white p-4 min-h-[214px] flex flex-col justify-between gap-3 relative border border-slate-700/80">
             <div className="flex items-center justify-between text-[10px] text-slate-300 font-mono-code">
               <span>
@@ -181,6 +241,7 @@ export function ExplainerVideoCard({
               {currentSlide.caption}
             </div>
           </div>
+          ) : null}
 
           {/* Slide Navigation + Playback + MP4 Download */}
           <div className="flex items-center justify-between gap-2">

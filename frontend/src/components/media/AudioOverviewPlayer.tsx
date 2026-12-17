@@ -1,4 +1,5 @@
 import { Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { apiClient } from '../../api/client';
 import type { AudioOverviewPayload } from '../../types/api';
 import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
 import { formatDuration } from '../../utils/ragLogic';
@@ -147,7 +148,13 @@ export function AudioOverviewPlayer({
         </div>
 
         <span className="text-[11px] text-[var(--text-muted)]">
-          {activePlaying ? 'Speaking…' : activePaused ? 'Paused' : 'Browser TTS'}
+          {activePlaying
+            ? 'Speaking…'
+            : activePaused
+              ? 'Paused'
+              : apiClient.isMockMode
+                ? 'Browser TTS'
+                : 'Audio Ready'}
         </span>
       </div>
     </div>
