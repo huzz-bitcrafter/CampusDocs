@@ -211,7 +211,7 @@ export function TopHeaderBar({
             <button
               type="button"
               onClick={onOpenDocumentsView}
-              className="font-semibold text-[var(--accent-primary)] underline underline-offset-2 hover:text-[var(--accent-hover)] whitespace-nowrap shrink-0"
+              className="font-semibold text-[var(--accent-sky)] underline underline-offset-2 hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
             >
               View Doc
             </button>

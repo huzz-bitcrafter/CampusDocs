@@ -144,7 +144,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
       </div>
 
       {/* Right Auth Form Panel */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 bg-[var(--bg-obsidian-canvas)]">
+      <main className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 bg-[var(--bg-obsidian-canvas)]">
         <div className="w-full max-w-md space-y-6 rounded-[24px] bg-[var(--bg-island)] border border-[var(--border-subtle)] p-7 sm:p-8 shadow-sm">
           <div>
             <h2 className="text-[22px] font-bold tracking-tight">
@@ -214,6 +214,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
                   <input
                     id="auth-fullname"
                     type="text"
+                    autoComplete="name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Ananya Sharma"
@@ -232,6 +233,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
                 <input
                   id="auth-email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ananya.sharma@campus.edu"
@@ -249,6 +251,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
                 <input
                   id="auth-password"
                   type="password"
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -289,7 +292,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -392,7 +392,7 @@ export function PdfViewerPane({
             </div>
 
             {/* Paper Footer */}
-            <div className="px-7 sm:px-9 py-3.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="px-7 sm:px-9 py-3.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
               <span>PyMuPDF Page-Preserving Extraction · Chunked 900/120</span>
               <div className="flex items-center gap-3">
                 {!apiClient.isMockMode && (

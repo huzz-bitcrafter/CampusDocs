@@ -76,7 +76,7 @@ export function ConversationSidebar({
           <span className="text-[13px] font-bold tracking-[0.06em] text-[var(--text-primary)] whitespace-nowrap">
             CAMPUSDOCS
           </span>
-          <span className="font-mono-code text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+          <span className="font-mono-code text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-sky)]">
             {workspace.subject_code}
           </span>
         </div>
@@ -176,8 +176,8 @@ export function ConversationSidebar({
             type="button"
             onClick={() => onBulkToggleSources(!allSelected)}
             disabled={usableCount === 0}
-            className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] disabled:opacity-50 transition-colors"
-            aria-label={allSelected ? 'Deselect all workspace sources' : 'Select all workspace sources'}
+            className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent-sky)] disabled:opacity-50 transition-colors"
+            aria-label={allSelected ? 'Active Sources: deselect all' : 'Active Sources: select all'}
           >
             {allSelected ? (
               <CheckSquare className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
@@ -194,7 +194,7 @@ export function ConversationSidebar({
             onClick={onOpenUpload}
             aria-label="Add PDF source"
             title="Upload PDF to this workspace"
-            className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline"
+            className="text-[11px] font-semibold text-[var(--accent-sky)] hover:underline"
           >
             + Add
           </button>

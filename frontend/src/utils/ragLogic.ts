@@ -213,3 +213,18 @@ export function isLikelyOutOfScopeQuery(question: string): boolean {
   const q = question.toLowerCase();
   return OUT_OF_SCOPE_SIGNALS.some((term) => q.includes(term));
 }
+
+export interface MarkdownTextRun {
+  bold: boolean;
+  text: string;
+}
+
+/** Splits inline **bold** markdown tokens cleanly into structured runs without HTML injection. */
+export function splitBoldMarkdownRuns(text: string): MarkdownTextRun[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return { bold: true, text: part.slice(2, -2) };
+    }
+    return { bold: false, text: part };
+  });
+}
