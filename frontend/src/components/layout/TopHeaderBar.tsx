@@ -131,7 +131,7 @@ export function TopHeaderBar({
                   ? 'var(--accent-soft)'
                   : 'color-mix(in srgb, var(--status-warning) 14%, transparent)',
               color:
-                activeSourceCount > 0 ? 'var(--accent-primary)' : 'var(--status-warning)',
+                activeSourceCount > 0 ? 'var(--accent-sky)' : 'var(--status-warning)',
             }}
             title="Manage active workspace PDF sources"
           >

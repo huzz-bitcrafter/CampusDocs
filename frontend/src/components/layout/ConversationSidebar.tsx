@@ -156,7 +156,7 @@ export function ConversationSidebar({
                         }}
                         aria-label={`Delete conversation ${conv.title}`}
                         title="Delete conversation"
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute right-1.5 p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-surface-muted)] transition-all"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute right-1.5 p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-surface-muted)] transition-all"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -244,7 +244,7 @@ export function ConversationSidebar({
                   >
                     <span
                       className={`truncate ${
-                        isViewing ? 'font-semibold text-[var(--accent-primary)]' : 'font-medium'
+                        isViewing ? 'font-semibold text-[var(--accent-sky)]' : 'font-medium'
                       } ${!isUsable ? 'opacity-65' : ''}`}
                     >
                       {doc.original_filename}

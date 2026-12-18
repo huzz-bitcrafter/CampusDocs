@@ -274,7 +274,7 @@ export function PdfViewerPane({
               <span className="truncate font-medium">
                 {pageContent?.course_header ?? activeDoc.original_filename}
               </span>
-              <span className="font-mono-code shrink-0 text-slate-400">
+              <span className="font-mono-code shrink-0 text-slate-500">
                 {activeDoc.original_filename} · p.{pageNumber}
               </span>
             </div>

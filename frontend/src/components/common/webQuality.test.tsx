@@ -163,7 +163,7 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
       />
     );
     expect(railHtml).toContain('aria-label="Notebook 3-Pane Studio (2 active sources)"');
-    expect(railHtml).toMatch(/<span[^>]*aria-hidden="true"[^>]*>2<\/span>/);
+    expect(railHtml).toMatch(/<\/button><span[^>]*aria-hidden="true"[^>]*>2<\/span>/);
 
     const sidebarHtml = renderToStaticMarkup(
       <ConversationSidebar
