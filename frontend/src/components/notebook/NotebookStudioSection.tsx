@@ -152,6 +152,16 @@ export function NotebookStudioSection({
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const deepDiveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (deepDiveTimerRef.current !== null) {
+        window.clearTimeout(deepDiveTimerRef.current);
+        deepDiveTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setSplitPdfOpen(initialSplitPdfOpen);
@@ -302,7 +312,11 @@ export function NotebookStudioSection({
     }));
     onNotify('Generating Deep Dive Audio Overview…', 'info');
 
-    window.setTimeout(() => {
+    if (deepDiveTimerRef.current !== null) {
+      window.clearTimeout(deepDiveTimerRef.current);
+    }
+    deepDiveTimerRef.current = window.setTimeout(() => {
+      deepDiveTimerRef.current = null;
       const focusLine = customFocus ? ` Focusing specifically on ${customFocus}.` : '';
       const script =
         activeWorkspace.subject_code === 'CS302'

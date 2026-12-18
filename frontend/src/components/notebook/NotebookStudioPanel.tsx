@@ -380,7 +380,9 @@ export function NotebookStudioPanel({
               )}
 
               {/* Generated Explainer Video Artifacts */}
-              {artifacts.map((artifact) => (
+              {artifacts
+                .filter((artifact) => artifact.artifact_type === 'explainer_video')
+                .map((artifact) => (
                 <button
                   key={artifact.id}
                   type="button"

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Film, Loader2, Sparkles, X } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import type { MediaArtifact, Workspace } from '../../types/api';
@@ -45,8 +45,13 @@ export function StudioDrawer({
     }
   }, [prefilledTopic, onClearPrefilledTopic]);
 
+  const explainerArtifacts = useMemo(
+    () => artifacts.filter((a) => a.artifact_type === 'explainer_video'),
+    [artifacts]
+  );
+
   // Poll any pending/generating video artifacts individually via /media/{aid}
-  const generatingIds = artifacts
+  const generatingIds = explainerArtifacts
     .filter((a) => a.status === 'generating' || a.status === 'pending')
     .map((a) => a.id);
   const generatingKey = generatingIds.join(',');
@@ -218,7 +223,7 @@ export function StudioDrawer({
 
         {/* Artifact List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {artifacts.length === 0 ? (
+          {explainerArtifacts.length === 0 ? (
             <div className="text-center py-10 px-4 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]">
               <Film className="w-7 h-7 text-[var(--text-muted)] mx-auto mb-2" />
               <p className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -229,7 +234,7 @@ export function StudioDrawer({
               </p>
             </div>
           ) : (
-            artifacts.map((artifact) => (
+            explainerArtifacts.map((artifact) => (
               <ExplainerVideoCard
                 key={artifact.id}
                 artifact={artifact}

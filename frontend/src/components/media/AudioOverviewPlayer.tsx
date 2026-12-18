@@ -125,7 +125,7 @@ export function AudioOverviewPlayer({
 
           <button
             type="button"
-            onClick={onReplay}
+            onClick={isCurrent ? onReplay : onPlay}
             aria-label="Replay audio overview"
             title="Replay"
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition-colors"

@@ -59,6 +59,7 @@ export function useVoiceInput({
   const [interimText, setInterimText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
+  const startTimerRef = useRef<number | null>(null);
   const finalTranscriptRef = useRef('');
 
   const voiceState: VoiceState = !isSupported
@@ -72,6 +73,10 @@ export function useVoiceInput({
           : 'idle';
 
   const stopListening = useCallback(() => {
+    if (startTimerRef.current !== null) {
+      window.clearTimeout(startTimerRef.current);
+      startTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -92,6 +97,11 @@ export function useVoiceInput({
     }
 
     // Immediately interrupt any active TTS playback before opening microphone
+    const wasSpeakingOrPending =
+      isSpeaking ||
+      (typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending));
     onInterruptSpeech();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -99,6 +109,10 @@ export function useVoiceInput({
       } catch {
         // Ignore
       }
+    }
+    if (startTimerRef.current !== null) {
+      window.clearTimeout(startTimerRef.current);
+      startTimerRef.current = null;
     }
 
     setErrorMessage(null);
@@ -154,13 +168,24 @@ export function useVoiceInput({
     };
 
     recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setErrorMessage('Could not start voice capture.');
+    const beginCapture = () => {
+      if (recognitionRef.current !== recognition) return;
+      try {
+        recognition.start();
+      } catch {
+        setIsListening(false);
+        setErrorMessage('Could not start voice capture.');
+      }
+    };
+    if (wasSpeakingOrPending) {
+      startTimerRef.current = window.setTimeout(() => {
+        startTimerRef.current = null;
+        beginCapture();
+      }, 90);
+    } else {
+      beginCapture();
     }
-  }, [onFinalTranscript, onInterimTranscript, onInterruptSpeech]);
+  }, [isSpeaking, onFinalTranscript, onInterimTranscript, onInterruptSpeech]);
 
   const toggleListening = useCallback(() => {
     if (isListening) {
@@ -172,6 +197,10 @@ export function useVoiceInput({
 
   useEffect(() => {
     return () => {
+      if (startTimerRef.current !== null) {
+        window.clearTimeout(startTimerRef.current);
+        startTimerRef.current = null;
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();

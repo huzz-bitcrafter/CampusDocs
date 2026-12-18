@@ -39,6 +39,14 @@ const STEP_ORDER: Record<VideoPipelineStep, number> = {
   done: 4,
 };
 
+/** Honor each storyboard slide's narration duration (default 6.5s, minimum 2.5s). */
+export function getSlideDurationMs(durationSec?: number): number {
+  if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec <= 0) {
+    return 6500;
+  }
+  return Math.max(2500, Math.round(durationSec * 1000));
+}
+
 export function ExplainerVideoCard({
   artifact,
   onDownload,
@@ -63,7 +71,9 @@ export function ExplainerVideoCard({
   }, [hasLiveVideo]);
 
   useEffect(() => {
-    if (!playingDeck || artifact.status !== 'ready' || slides.length === 0) return;
+    if (!playingDeck || viewTab !== 'slides' || artifact.status !== 'ready' || slides.length === 0) {
+      return;
+    }
     const slide = slides[slideIdx];
     if (slide) {
       onPlayNarration(`video-${artifact.id}-${slideIdx}`, slide.narration_script, slide.duration_sec);
@@ -74,10 +84,17 @@ export function ExplainerVideoCard({
       } else {
         setPlayingDeck(false);
       }
-    }, 6500);
+    }, getSlideDurationMs(slide?.duration_sec));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playingDeck, slideIdx, artifact.status]);
+  }, [playingDeck, viewTab, slideIdx, artifact.status]);
+
+  useEffect(() => {
+    return () => {
+      onStopNarration();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleTogglePlayDeck = () => {
     if (playingDeck) {
@@ -177,7 +194,11 @@ export function ExplainerVideoCard({
             <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] p-0.5 text-[11px] font-semibold">
               <button
                 type="button"
-                onClick={() => setViewTab('video')}
+                onClick={() => {
+                  setPlayingDeck(false);
+                  onStopNarration();
+                  setViewTab('video');
+                }}
                 className={`px-2.5 py-1 rounded-md transition-colors ${
                   viewTab === 'video'
                     ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)]'
@@ -205,6 +226,10 @@ export function ExplainerVideoCard({
               controls
               preload="metadata"
               src={artifact.download_url}
+              onPlay={() => {
+                setPlayingDeck(false);
+                onStopNarration();
+              }}
               aria-label={`Explainer video: ${artifact.topic}`}
               className="w-full rounded-xl bg-black aspect-video border border-slate-700/80"
             />
@@ -245,55 +270,61 @@ export function ExplainerVideoCard({
 
           {/* Slide Navigation + Playback + MP4 Download */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleTogglePlayDeck}
-                aria-label={playingDeck ? 'Pause explainer playback' : 'Play explainer video'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-primary)] text-white text-[12px] font-semibold hover:bg-[var(--accent-hover)] transition-colors"
-              >
-                {playingDeck ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{playingDeck ? 'Pause' : 'Play'}</span>
-              </button>
+            {viewTab === 'slides' ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleTogglePlayDeck}
+                  aria-label={playingDeck ? 'Pause explainer playback' : 'Play explainer video'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-primary)] text-white text-[12px] font-semibold hover:bg-[var(--accent-hover)] transition-colors"
+                >
+                  {playingDeck ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{playingDeck ? 'Pause' : 'Play'}</span>
+                </button>
 
-              {(playingDeck || (activeAudioId === audioKey && isAudioPlaying)) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlayingDeck(false);
-                    onStopNarration();
-                  }}
-                  aria-label="Stop explainer narration"
-                  className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--status-error)] hover:bg-[var(--bg-surface-muted)]"
-                >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                </button>
-              )}
+                {(playingDeck || (activeAudioId === audioKey && isAudioPlaying)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlayingDeck(false);
+                      onStopNarration();
+                    }}
+                    aria-label="Stop explainer narration"
+                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--status-error)] hover:bg-[var(--bg-surface-muted)]"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                )}
 
-              <div className="flex items-center gap-0.5 ml-1">
-                <button
-                  type="button"
-                  disabled={slideIdx <= 0}
-                  onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
-                  aria-label="Previous slide"
-                  className="p-1 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="font-mono-code text-[11px] text-[var(--text-secondary)] px-1">
-                  {slideIdx + 1}/{slides.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={slideIdx >= slides.length - 1}
-                  onClick={() => setSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
-                  aria-label="Next slide"
-                  className="p-1 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-0.5 ml-1">
+                  <button
+                    type="button"
+                    disabled={slideIdx <= 0}
+                    onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
+                    aria-label="Previous slide"
+                    className="p-1 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="font-mono-code text-[11px] text-[var(--text-secondary)] px-1">
+                    {slideIdx + 1}/{slides.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={slideIdx >= slides.length - 1}
+                    onClick={() => setSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
+                    aria-label="Next slide"
+                    className="p-1 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <span className="text-[11.5px] text-[var(--text-muted)]">
+                Piper WAV/AAC narrated MP4 playback
+              </span>
+            )}
 
             <button
               type="button"
@@ -307,17 +338,19 @@ export function ExplainerVideoCard({
           </div>
 
           {/* Cited Sources Footnote */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border-subtle)]">
-            {currentSlide.cited_sources.map((src, i) => (
-              <span
-                key={`${src.file_name}-${src.page_number}-${i}`}
-                className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] font-mono-code"
-              >
-                <FileText className="w-3 h-3" />
-                {src.file_name} p.{src.page_number}
-              </span>
-            ))}
-          </div>
+          {currentSlide && currentSlide.cited_sources.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border-subtle)]">
+              {currentSlide.cited_sources.map((src, i) => (
+                <span
+                  key={`${src.file_name}-${src.page_number}-${i}`}
+                  className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] font-mono-code"
+                >
+                  <FileText className="w-3 h-3" />
+                  {src.file_name} p.{src.page_number}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="p-5 text-center space-y-2">
