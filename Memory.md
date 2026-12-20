@@ -3,12 +3,13 @@
 > **Rule:** Update this file at the end of every working session (or before handing off to another teammate or AI agent). Phase 1, task 0 per `Phases.md`.
 
 ## Current state
-- **Active Phase / Week:** Phase 2 (`W2–W3`), Phase 3 (`W4–W5`), and **Phase 4 (`W5–W6`) COMPLETE** on `2026-12-14` (~4 weeks ahead of `Phases.md` W6 exit gate `2027-01-10`). Ready for **Phase 5 — Voice, Audio Overviews & Explainer Videos (`W6–W8`)**.
-- **Repository Status:** Published private GitHub repository [`https://github.com/huzz-bitcrafter/CampusDocs`](https://github.com/huzz-bitcrafter/CampusDocs) (`PRIVATE`). `main` includes PRs #1–#27 (`5b89a19`) plus T8 close-out (`phase4/mvp-demo`, PR #28).
+- **Active Phase / Week:** Phase 2 (`W2–W3`), Phase 3 (`W4–W5`), Phase 4 (`W5–W6`), and **Phase 5 (`W7–W8`) + Final Quality & Audio Stabilization COMPLETE** on `2026-12-20` (~5 weeks ahead of `Phases.md` W8 exit gate `2027-01-24`). Ready for **Phase 6 — Hardening, Final Benchmark & Presentation**.
+- **Repository Status:** Published private GitHub repository [`https://github.com/huzz-bitcrafter/CampusDocs`](https://github.com/huzz-bitcrafter/CampusDocs) (`PRIVATE`). `main` includes PRs #1–#37 (`0a4205e`) plus Phase 5 close-out & default demo seed (`PR #38`).
 - **Demo Readiness:**
-  - **Backend:** `42/42` `pytest -v` passing (`unit` + `integration` + `security` + live health/CORS/auth/cascade), Alembic schema at head (`cece6c217eb6`, `8` PostgreSQL tables), live `/api/v1/health` passing (`db: connected`, `chroma: connected`, `ffmpeg: available`, `gemini_configured: true`, `mode: live`), formal `POC-3`/`POC-5` & live `POC-4`/`POC-6` re-verified (`0` fabricated citations, `100%` OOS refusal).
-  - **Frontend & Live Integration (`VITE_USE_MOCK_API="false"`):** `npm run lint` (`tsc --noEmit`) `0` errors, `npm run test` (`15/15` Vitest across `ragLogic.test.ts`, `client.test.ts`, `chatGuardrails.test.tsx`), `scripts/contract_audit.py` `24/24` Phase-4 routes matched, live Chrome UI verified (`T2–T7`), W6-Exit MVP Demo `9/9 PASS` (`docs/poc/phase4_mvp_demo.md`), `Guide Table 4` baselines recorded (`docs/poc/phase4_baseline.md`).
-- **Known Blockers / User Steps:** Optional: (1) Confirm archival/deletion of `C:\Users\User\Downloads\campusdocs\` after reviewing parity (Manual Step M5), (2) Confirm `piper` TTS voice model download & Phase 5 free-tier Gemini quota headroom (`ffmpeg` already confirmed `available` via `/api/v1/health`).
+  - **Backend:** `53/53` `pytest backend -q` passing (`26.70s`), Alembic schema at head (`cece6c217eb6`, `8` PostgreSQL tables), live `/api/v1/health` passing (`db: connected`, `chroma: connected`, `ffmpeg: available`, `piper: available`, `gemini_configured: true`, `mode: live`), `scripts/contract_audit.py` **`28/28` PASS** (`phase5_deferred: 0`).
+  - **Frontend & Audio Stabilization (`VITE_USE_MOCK_API="false"`):** `tsc --noEmit` `0` errors, Vitest **`32/32`** (`6` test files), `vite build` clean; AuthPage `0` console errors / `0` HTTP `401`/`404`; Home Page Lighthouse Desktop Accessibility **`100/100`** / Best Practices **`100/100`**; Split PDF Workspace Accessibility **`100/100`** / Best Practices **`100/100`** (with active `1.0x` Audio Overview button visible, post-`4860361`); Chrome & Microsoft Edge (`Edg/159.0.0.0`) Audio Overview transitions **`PASS`** (`8/8` in Edge); `StudioDrawer` crash resolved; `POC-7` / `POC-8` (`CS302` `90.65s` MP4 & `CS306` `86.25s` MP4) recorded under `docs/poc/`.
+  - **Default Demo / Remote-Debug Seed Account:** `scripts/seed_demo_workspaces.py` defaults to `qa.audit+chrome@campusdocs.local` / `TestPass123!` (preloads all `13` workspaces — `4` Featured + `9` Recent — academic PDFs, Chroma vectors, and grounded chats). Note: original local `TA` account (`t2_auth_941723@campus.edu`, `13` workspaces, `35` docs, `19` chats) remains preserved untouched in PostgreSQL/Chroma.
+- **Known Limitations:** Firefox is not installed on host (marked `UNTESTED` in `docs/poc/poc7_voice_report.md`). Optional: remove `C:\Users\User\Downloads\campusdocs\` after parity review (Manual Step M5).
 
 ## Phase 1–3 Completed Tasks Ledger
 
@@ -48,16 +49,32 @@
 | T7 Quota & Phase-5 Media Guard (`PR #27`) | `phase4/quota-media` | `5b89a19` | `42/42` pytest, `+1` (`15/15` Vitest) | Live `/usage/quota` telemetry in `SettingsModal`; guarded `generateAudioOverview`/`createExplainerVideo`/`getMediaArtifact` inside `client.ts` (`0` HTTP `404`s, `"available in Phase 5"` toasts) |
 | T8 W6-Exit Demo, Baselines & Close-Out (`PR #28`) | `phase4/mvp-demo` | *(this PR)* | `42/42` pytest, `15/15` Vitest | `docs/poc/phase4_mvp_demo.md` (`9/9 PASS`), `docs/poc/phase4_baseline.md` (`Guide Table 4`), live `POC-1..6` regression + contract audit, updated `README.md` & `Memory.md` |
 
+## Phase 5 & Stabilization Completed Tasks Ledger (`PR #29–#38`)
+
+| Task / PR | Branch | Merge SHA | Tests Added / Suite Total | Key Deliverables & Verification Numbers |
+| :--- | :--- | :--- | :--- | :--- |
+| Phase 4 Handoff (`PR #29`) | `docs/phase4-implementation-handoff` | `18ae7cd` | `42` pytest, `15` Vitest | Consolidated `Implementation.md` ledger & seeded formula chats |
+| T0 Perf Singletons (`PR #30`) | `phase5/perf-singleton` | `3573724` | `42+` pytest | Process-wide `VectorService`/`EmbeddingService` singletons, `docs/poc/phase5_baseline.md` |
+| T1 Piper TTS Service (`PR #31`) | `phase5/tts-service` | `e46a407` | pytest green | `audio_service.py` Piper wrapper (`22.05 kHz` WAV), `PIPER_*` config, `/health` `piper` field |
+| T2 Audio Overview API (`PR #32`) | `phase5/audio-overview` | `fd8340f` | pytest green | `POST /workspaces/{wid}/messages/{mid}/audio-overview`, caching, isolation |
+| T3 Explainer Video Service (`PR #33`) | `phase5/explainer-service` | `2071f19` | pytest green | `video_service.py` (Pillow `1280×720` slides + Piper + FFmpeg H.264/AAC MP4) |
+| T4 Media Routes (`PR #34`) | `phase5/media-routes` | `f919494` | `53` pytest | `POST /explainer-videos`, `GET /media/{aid}`, `GET /media/{aid}/download`, `contract_audit.py` **`28/28`** |
+| T6 Frontend Media Wiring (`PR #35`) | `phase5/frontend-wiring` | `72a8998` | `19` Vitest | Lifted Phase-5 guard in `client.ts` + 4 micro-fixes *(note: PR #35 landed T6 before T5/T7)* |
+| Audio & Studio Stabilization (`PR #36`) | `fix/audio-playback-studio-crash` | `0afaa1b` | `+9` (`28` Vitest) | `AudioPlaybackController` (`seq` guard, `35ms` post-cancel yield, sentence chunking, `lastTrack` replay, `not-allowed` short-circuit, `resume()` guard), `useVoiceInput` `90ms` drain, `StudioDrawer`/`NotebookStudioPanel` `explainer_video` filter, `ExplainerVideoCard` crash guard + `getSlideDurationMs` + `<video>` self-pause fix, `1.0x` contrast (`4860361`) |
+| Web Quality & A11y (`PR #37`) | `fix/web-quality-and-ui-consistency` | `0a4205e` | `+4` (`32` Vitest) | Eliminated AuthPage `401`/`favicon` `404`, shared `splitBoldMarkdownRuns` (`ChatPanel`+`NotebookChatPanel`), `<main>`/`autoComplete`, `DarkIconRail` badge isolation + singular grammar, `ConversationSidebar`/`TopHeaderBar`/`PdfViewerPane` AA contrast, serialized single+bulk source toggles |
+| Phase 5 Close-Out & Demo Seed (`PR #38`) | `docs/phase5-closeout-and-default-demo-seed` | *(this PR)* | `53` pytest, `32` Vitest | `poc7_voice_report.md`, `poc8_explainer_report.md`, `phase5_w7_w8_demo.md`, default `scripts/seed_demo_workspaces.py` account (`qa.audit+chrome@campusdocs.local` / `TestPass123!`), updated `Memory.md` & `Implementation.md` |
+
 ## Completed
 - [x] Planning document set produced from Guide + Report + mockups + `[REA-1]`–`[REA-3]` (`PRD.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Rules.md`)
-- [x] Frontend SPA baseline built & verified (`frontend/src/`, zero secrets, zero `dangerouslySetInnerHTML`/`eval`, `15/15` Vitest, `0` TypeScript errors)
+- [x] Frontend SPA baseline built & verified (`frontend/src/`, zero secrets, zero `dangerouslySetInnerHTML`/`eval`, `32/32` Vitest, `0` TypeScript errors, `vite build` clean)
 - [x] Phase 1 Walking Skeleton (`POC-1..3` + early `POC-5`) & repo publication (`PR #1`–`#3`)
 - [x] Phase 2 (`W2–W3`) Backend Foundation, Auth, Workspaces, PDF Ingestion, Actions, & Formal `POC-3`/`POC-5` (`PR #4`–`#9`)
 - [x] Phase 3 (`W4–W5`) Scoped Retrieval, Rate-Limited Cached Gemini Client, `CitationValidator`, Chat Query API, Usage Quota, & Live `POC-4`/`POC-6` (`PR #10`–`#17`)
 - [x] Phase 4 (`W5–W6`) Frontend ↔ Backend Live Integration (`VITE_USE_MOCK_API=false`), W6-Exit MVP Demo (`9/9 PASS`), & Baselines (`PR #20`–`#28`)
+- [x] Phase 5 (`W7–W8`) Voice, Piper Audio Overviews, Explainer Video Studio (`POC-7` Chrome/Edge + `POC-8` 2-workspace MP4s), & Final Quality/Audio Stabilization (`PR #29`–`#38`)
 
 ## In progress
-- [ ] Phase 5 (`W6–W8`): Voice (`SpeechRecognition`/`SpeechSynthesis`), Audio Overview (`piper` TTS narration), & Explainer Video Studio (`Pillow` slides + `ffmpeg` H.264/AAC MP4).
+- [ ] Phase 6 (Hardening, final `Guide Table 4` 10-suite verification, ~100-page workspace benchmark, deployment docs per `C9`, final report/presentation).
 
 ## Key decisions with dates
 - **2026-12-01:** Strictly Gemini API (free tier) as sole LLM provider (`Rules.md` §1.2).
@@ -82,12 +99,11 @@
 - After every retrieval/RAG edit, re-run the `POC-5` / `POC-4` / `POC-6` regression gates (`Rules.md` §4.3).
 
 ## Next up
-1. **Phase 5 (`W6–W8`) Media & Voice Backend (`Phases.md` W7):**
-   - Implement `POST /api/v1/workspaces/{wid}/messages/{mid}/audio-overview` backed by `piper` TTS (`22.05 kHz` WAV narration -> browser playback / downloadable audio).
-   - Implement `POST /api/v1/workspaces/{wid}/explainer-videos` (structured Gemini JSON storyboard -> `Pillow` 1280×720 lecture slides -> `piper` narration WAVs -> `ffmpeg` H.264/AAC MP4) plus `GET .../media/{aid}` status polling and `GET .../media/{aid}/download?access_token=` MP4 streaming (`POC-7` / `POC-8`).
-   - Remove the temporary Phase-5 guard in `frontend/src/api/client.ts` once those 3 backend routes go live.
-   - Optimization carry-over: cache singleton `VectorService` (`chromadb.PersistentClient`) / `EmbeddingService` across FastAPI requests so cache-hit `/query` drops from `2.54s` to `< 100 ms`.
-2. **Manual Steps before Phase 5:** Confirm `piper` CLI + voice ONNX model installation/path in `.env`, verify Gemini free-tier daily quota headroom, and optionally confirm archival/removal of `C:\Users\User\Downloads\campusdocs\` (M5).
+1. **Phase 6 — Hardening, Final Benchmarks & Presentation:**
+   - Run the 10 `Guide Table 4` test suites including the 20-answer citation audit and ~100-page workspace performance benchmark.
+   - Finalize deployment docs per `C9` (persistent disk volume for `data/` on ephemeral hosts).
+   - Prepare final demo deck/report (with Firefox noted as untested if still absent, and `api_duration_sec` vs `ffprobe` rounding noted).
+2. **Optional Developer Cleanup:** Run `.\backend\.venv\Scripts\python.exe scripts/seed_demo_workspaces.py` on any fresh clone to preload the `13` default demo workspaces (`qa.audit+chrome@campusdocs.local` / `TestPass123!`). Optional: archive/delete `C:\Users\User\Downloads\campusdocs\` (M5).
 
 ## Gotchas
 - **Windows localhost proxy & HTTP clients:** Local proxy variables in shell environments reject `http://127.0.0.1:8000` with `400 Bad Request` — backend verification scripts (`httpx.Client`) must pass `trust_env=False`.
