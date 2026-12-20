@@ -17,19 +17,31 @@
 ## Launch films
 
 <p align="center">
-  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
-  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_16x9.mp4">Watch widescreen · 16:9</a></strong> &nbsp; · &nbsp;
-  <strong><a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_9x16.mp4">Watch vertical · 9:16</a></strong><br>
-  <sub>34 seconds each · Download MP4 <a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true">16:9</a> / <a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true">9:16</a> · <a href="docs/assets/videos/">Film summary and credits</a></sub>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/brand/play-wide.svg" width="248" alt="Play widescreen film, 16:9, 34 seconds"></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/brand/play-vertical.svg" width="248" alt="Play vertical film, 9:16, 34 seconds"></a>
 </p>
+
+<p align="center">
+  <a href="https://github.com/huzz-bitcrafter/CampusDocs#top"><img src="docs/assets/brand/star.svg" width="760" alt="Star CampusDocs on GitHub. Follow this link or scan the QR code, then choose Star on the repository."></a>
+</p>
+
+<details>
+<summary>Download the films and view credits</summary>
+
+[Widescreen MP4](docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true) · [Vertical MP4](docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true) · [Film summary and credits](docs/assets/videos/)
+
+</details>
 
 **“How does TCP connect?”** A study group has twelve PDFs open. CampusDocs finds the three-way handshake in the selected notes and links the answer to page 4. Click the citation to read the passage in context.
 
 Create a workspace for each course, upload your PDFs, and choose which files can contribute to an answer. If the selected pages lack enough evidence, CampusDocs says so. Turn a supported answer into an Audio Overview or use Studio to generate a narrated explainer.
+
+![Course PDFs are indexed, citations open the source page, and answers can become audio or video.](docs/assets/brand/study-workflow.svg)
 
 ## Inside the app
 
