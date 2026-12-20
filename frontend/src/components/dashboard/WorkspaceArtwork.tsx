@@ -1,41 +1,6 @@
 import type { FeaturedCoverVariant, WorkspaceIconKey } from '../../types/api';
 
 /**
- * Minimalist multi-arc CampusDocs wave/book SVG mark matching the top-left
- * Material 3 brand silhouette from the reference dashboard.
- */
-export function CampusDocsWaveMark({ className = 'w-6 h-6' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 19.5C3.5 13.1487 8.64873 8 15 8C20.2467 8 24.5 12.2533 24.5 17.5V19.5"
-        stroke="#E3E3E3"
-        strokeWidth="2.35"
-        strokeLinecap="round"
-      />
-      <path
-        d="M7.5 19.5C7.5 15.3579 10.8579 12 15 12C18.3137 12 21 14.6863 21 18V19.5"
-        stroke="#60A5FA"
-        strokeWidth="2.35"
-        strokeLinecap="round"
-      />
-      <path
-        d="M11.5 19.5C11.5 17.567 13.067 16 15 16C16.3807 16 17.5 17.1193 17.5 18.5V19.5"
-        stroke="#93C5FD"
-        strokeWidth="2.35"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-/**
  * Tactile 32px academic card emblems for the 5-column Recent Workspaces grid.
  * Matches the playful Material editorial icon variety (parchment scroll, satellite dish,
  * rocket, purple matrix notebook, cinema clapper, circuit chip, waveform, sigma book).

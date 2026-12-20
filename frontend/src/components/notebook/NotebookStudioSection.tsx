@@ -28,7 +28,7 @@ import type {
 } from '../../types/api';
 import type { ThemeMode } from '../../hooks/useTheme';
 import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
-import { CampusDocsWaveMark } from '../dashboard/WorkspaceArtwork';
+import { BrandLogo } from '../common/BrandLogo';
 import { DashboardSettingsPopover } from '../dashboard/DashboardSettingsPopover';
 import { PdfViewerPane } from '../viewer/PdfViewerPane';
 import { NotebookSourcesPanel } from './NotebookSourcesPanel';
@@ -348,7 +348,7 @@ export function NotebookStudioSection({
     >
       {/* Top Bar (56px, px-4) */}
       <header className="h-[56px] px-3 sm:px-4 bg-[var(--bg-obsidian-canvas)] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
-        {/* Left: CampusDocs Wave Logo (Back Home) + Editable Workspace Title + CS302 / Private Pill */}
+        {/* Home, editable workspace title and subject code */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <button
             type="button"
@@ -357,7 +357,7 @@ export function NotebookStudioSection({
             title="Back to Workspaces Dashboard"
             className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-tile)] transition-colors shrink-0"
           >
-            <CampusDocsWaveMark className="w-[26px] h-[26px]" />
+            <BrandLogo size={26} />
           </button>
 
           <button

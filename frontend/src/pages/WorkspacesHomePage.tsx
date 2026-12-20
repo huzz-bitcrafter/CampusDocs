@@ -21,8 +21,8 @@ import {
 } from 'lucide-react';
 import type { QuotaSnapshot, User, Workspace } from '../types/api';
 import type { ThemeMode } from '../hooks/useTheme';
+import { BrandLogo } from '../components/common/BrandLogo';
 import {
-  CampusDocsWaveMark,
   FeaturedEditorialCover,
   WorkspaceTactileIcon,
 } from '../components/dashboard/WorkspaceArtwork';
@@ -161,7 +161,7 @@ export function WorkspacesHomePage({
       }}
     >
       {/* Top Navigation Taskbar (64px height, px-4 sm:px-8) */}
-      <header className="sticky top-0 z-30 h-[64px] px-4 sm:px-8 bg-[var(--bg-obsidian-canvas)]/95 backdrop-blur-sm flex items-center justify-between gap-3 border-b border-[var(--border-hairline)]">
+      <header className="sticky top-0 z-30 h-[64px] px-2 min-[360px]:px-4 sm:px-8 bg-[var(--bg-obsidian-canvas)]/95 backdrop-blur-sm flex items-center justify-between gap-1 min-[360px]:gap-3 border-b border-[var(--border-hairline)]">
         {/* Left Cluster: Brand + Filter Tabs */}
         <div className="flex items-center min-w-0">
           <button
@@ -170,17 +170,17 @@ export function WorkspacesHomePage({
               setActiveTab('all');
               setSearchQuery('');
             }}
-            className="flex items-center gap-2.5 shrink-0 focus:outline-none group"
+            className="flex items-center gap-2.5 shrink-0 rounded-lg group"
           >
-            <CampusDocsWaveMark className="w-7 h-7 transition-transform group-hover:scale-105" />
-            <span className="text-[18px] font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+            <BrandLogo size={28} className="transition-transform group-hover:scale-105" />
+            <span className="max-[500px]:sr-only text-[18px] font-medium tracking-[-0.015em] text-[var(--text-primary)]">
               CampusDocs
             </span>
           </button>
 
           <nav
             aria-label="Workspace filter tabs"
-            className="hidden lg:flex items-center ml-8 gap-1"
+            className="hidden min-[1360px]:flex items-center ml-8 gap-1"
           >
             <button
               type="button"
@@ -234,9 +234,9 @@ export function WorkspacesHomePage({
         </div>
 
         {/* Right Cluster: Search Pill, Theme Toggle Pill, Grid/List Toggle, Gear, FREE TIER, 9-Dot, Avatar */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-0.5 min-[360px]:gap-2 sm:gap-2.5 shrink-0">
           {/* Search Input Pill */}
-          <div className="relative hidden md:flex items-center">
+          <div className="relative hidden lg:flex items-center">
             <Search
               className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 pointer-events-none"
               aria-hidden="true"
@@ -453,9 +453,9 @@ export function WorkspacesHomePage({
         </div>
       </header>
 
-      {/* Mobile Filter Pills + Search (< lg) */}
-      <div className="lg:hidden px-4 pt-2 pb-1 space-y-2.5">
-        <div className="relative md:hidden flex items-center">
+      {/* Keep filters and search below the header when the wordmark needs room. */}
+      <div className="min-[1360px]:hidden px-4 pt-2 pb-1 space-y-2.5">
+        <div className="relative lg:hidden flex items-center">
           <Search
             className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 pointer-events-none"
             aria-hidden="true"
