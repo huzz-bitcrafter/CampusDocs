@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 254" width="1050" height="254" role="img" aria-labelledby="title description">
+  <title id="title">From course PDFs to a narrated answer</title>
+  <desc id="description">A scanner indexes lecture notes, a lens finds a citation, and a waveform plays the explanation.</desc>
+  <style>
+    text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+    .label {font-size:24px;font-weight:600;letter-spacing:-.5px;text-anchor:middle;fill:#f5faff}
+    .bar {transform-origin:center;transform-box:fill-box}
+    @media (prefers-reduced-motion: no-preference) {
+      #scan {animation:read 1.5s ease-in-out}
+      #lens {animation:focus 1.7s 1s ease-in-out}
+      .bar {animation:speak .85s 2.2s ease-in-out 2}
+      .offset {animation-delay:2.45s}
+      .pulse {animation:pass 1s .65s ease-in-out both}
+      .last {animation-delay:2.1s}
+    }
+    @keyframes read {0%,100% {transform:translateY(0)} 25% {transform:translateY(-37px)} 70% {transform:translateY(37px)}}
+    @keyframes focus {45% {transform:translate(-27px,-17px)}}
+    @keyframes speak {25% {transform:scaleY(.43)} 75% {transform:scaleY(1.13)}}
+    @keyframes pass {0% {stroke-dashoffset:1} 100% {stroke-dashoffset:0}}
+  </style>
+  <defs>
+    <linearGradient id="field" x2="1" y2=".25">
+      <stop stop-color="#0a2044"/><stop offset=".48" stop-color="#131c3c"/><stop offset="1" stop-color="#29194b"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2=".4" y2="1">
+      <stop stop-color="#dffaff"/><stop offset="1" stop-color="#76baff"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".7" y2="1">
+      <stop stop-color="#a0fcfc"/><stop offset=".52" stop-color="#39d9c9"/><stop offset="1" stop-color="#0e80a4"/>
+    </linearGradient>
+    <linearGradient id="player" x2=".65" y2="1">
+      <stop stop-color="#ffc5f4"/><stop offset=".46" stop-color="#c585ff"/><stop offset="1" stop-color="#7454fa"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#5782ff" stop-opacity=".35"/><stop offset="1" stop-color="#4174ff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0H24" stroke="#deeaff" stroke-opacity=".055" fill="none"/>
+    </pattern>
+    <g id="route">
+      <path d="M-58 0H56M46 -10L56 0 46 10" stroke="#6888be" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="-58" r="4" fill="#a6c9ff"/>
+    </g>
+  </defs>
+  <rect width="1050" height="254" rx="28" fill="url(#field)"/>
+  <rect width="1050" height="254" rx="28" fill="url(#grid)"/>
+  <g fill="url(#light)">
+    <ellipse cx="177" cy="104" rx="162" ry="113"/>
+    <ellipse cx="525" cy="104" rx="162" ry="113"/>
+    <ellipse cx="871" cy="104" rx="162" ry="113"/>
+  </g>
+  <use href="#route" x="350" y="107"/>
+  <use href="#route" x="700" y="107"/>
+  <g fill="none" stroke="#84ffe6" stroke-width="3" stroke-linecap="round">
+    <path class="pulse" d="M292 107H406" pathLength="1" stroke-dasharray="1"/>
+    <path class="pulse last" d="M642 107H756" pathLength="1" stroke-dasharray="1"/>
+  </g>
+  <!-- Course library and scanning beam -->
+  <g transform="translate(175 105)">
+    <g fill="#3265da" stroke="#8fc9ff" stroke-width="2">
+      <rect x="-46" y="-55" width="94" height="116" rx="13" transform="translate(-21 2) rotate(-17)" opacity=".68"/>
+      <rect x="-46" y="-55" width="94" height="116" rx="13" transform="translate(22 2) rotate(17)" opacity=".68"/>
+    </g>
+    <path d="M-34 -64H18L47 -35V47Q47 60 34 60H-34Q-47 60 -47 47V-51Q-47 -64 -34 -64" fill="url(#sheet)" stroke="#eefaff" stroke-width="2"/>
+    <path d="M18 -64V-44Q18 -35 27 -35H47" fill="#609df7"/>
+    <g fill="none" stroke="#285697" stroke-linecap="round" stroke-width="6">
+      <path d="M-27 -17H27M-27 1H8M-27 19H27M-27 37H-5"/>
+    </g>
+    <rect x="-61" y="-52" width="61" height="28" rx="7" fill="#ff4e70"/>
+    <text x="-30" y="-32" fill="white" font-size="18" font-weight="700" text-anchor="middle">PDF</text>
+    <g id="scan" stroke="#60fffb" stroke-linecap="round">
+      <path d="M-75 5H75" stroke-width="15" opacity=".24"/>
+      <path d="M-75 5H75" stroke-width="3"/>
+    </g>
+  </g>
+  <text class="label" x="175" y="218">Select your PDFs</text>
+  <!-- Citation lookup -->
+  <g transform="translate(525 105)">
+    <rect x="-79" y="-47" width="139" height="95" rx="13" fill="#132e53" stroke="#6ad8dc" stroke-width="2"/>
+    <path d="M-60 -24H26M-60 -6H10M-60 12H38M-60 30H-19" stroke="#8fc2e4" stroke-width="6" stroke-linecap="round"/>
+    <path d="M-61 12H22" stroke="#ffdf5c" stroke-width="10" stroke-linecap="round"/>
+    <g id="lens">
+      <path d="M52 23L85 56" stroke="#116e8a" stroke-width="23" stroke-linecap="round"/>
+      <path d="M52 20L85 53" stroke="url(#glass)" stroke-width="17" stroke-linecap="round"/>
+      <circle cx="21" cy="-7" r="47" fill="#083950" stroke="url(#glass)" stroke-width="10"/>
+      <path d="M-14 -12A36 36 0 0 1 20 -42" fill="none" stroke="#abfff8" stroke-width="3" stroke-linecap="round"/>
+      <text x="21" y="6" font-size="38" font-weight="700" text-anchor="middle" fill="#88ffe4">[1]</text>
+    </g>
+  </g>
+  <text class="label" x="525" y="218">Check the page</text>
+  <!-- Audio and MP4 controls -->
+  <g transform="translate(875 105)">
+    <rect x="-81" y="-49" width="149" height="98" rx="20" fill="#281c59" stroke="#bc9aff" stroke-width="2"/>
+    <g fill="url(#player)" stroke-linecap="round">
+      <rect class="bar" x="-66" y="-12" width="9" height="24" rx="4.5"/>
+      <rect class="bar offset" x="-50" y="-23" width="9" height="46" rx="4.5"/>
+      <rect class="bar" x="-34" y="-36" width="9" height="72" rx="4.5"/>
+      <rect class="bar offset" x="-18" y="-17" width="9" height="34" rx="4.5"/>
+      <rect class="bar" x="-2" y="-27" width="9" height="54" rx="4.5"/>
+      <rect class="bar offset" x="14" y="-14" width="9" height="28" rx="4.5"/>
+      <rect class="bar" x="30" y="-21" width="9" height="42" rx="4.5"/>
+      <rect class="bar offset" x="46" y="-10" width="9" height="20" rx="4.5"/>
+    </g>
+    <circle cx="58" cy="37" r="36" fill="url(#player)" stroke="#e5ceff" stroke-width="2"/>
+    <path d="M49 23Q49 20 52 22L75 35Q79 37 75 39L52 52Q49 54 49 51Z" fill="white"/>
+  </g>
+  <text class="label" x="875" y="218">Listen or watch</text>
+</svg>
