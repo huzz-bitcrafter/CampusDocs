@@ -15,7 +15,7 @@ The films use illustrative device scenes. The [project README](../../../README.m
 
 ## Credits
 
-- The [CampusDocs notebook](../../../frontend/public/favicon.svg) is the original mark from the launch project.
+- The [CampusDocs notebook](../../../frontend/public/favicon.svg) is the original mark from the launch project. The [README banner](../brand/campusdocs.svg) embeds the same artwork for standalone rendering.
 - [Inter and Inter Display](https://rsms.me/inter/) by Rasmus Andersson, [SIL Open Font License](inter-OFL.txt).
 - Avatars and the books, chart and eyes emoji from [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), [MIT license](fluent-emoji-LICENSE.txt).
-- GitHub, Discord and YouTube marks from [Simple Icons](https://simpleicons.org/), [CC0 dedication](simple-icons-CC0.md). Trademarks belong to their respective owners.
+- The GitHub, Discord and YouTube marks in the films and the [technology logos](../brand/stack.svg) in the README use paths from [Simple Icons](https://github.com/simple-icons/simple-icons), [CC0 dedication](simple-icons-CC0.md). Trademarks belong to their respective owners.

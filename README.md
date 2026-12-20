@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/favicon.svg" alt="" width="84" height="84">
-
-# CampusDocs
+# <img src="docs/assets/brand/campusdocs.svg" alt="CampusDocs — One course. One workspace." width="100%">
 
 **Ask your course PDFs a question. Open the page that answers it.**
 
@@ -16,7 +14,7 @@
 
 </div>
 
-## Launch film
+## Launch films
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
@@ -144,6 +142,8 @@ Browser speech handles dictation and in-app read-aloud. The backend uses **Piper
 
 ## Architecture
 
+![React, TypeScript, Vite, Tailwind CSS, Python, FastAPI, PostgreSQL, Gemini and FFmpeg](docs/assets/brand/stack.svg)
+
 ```mermaid
 flowchart TD
     UI["React + TypeScript"] --> API["FastAPI • authenticated workspace"]
@@ -242,4 +242,4 @@ Keep credentials in the root `.env`. Treat all `VITE_` variables as public. Stor
 
 ---
 
-<p align="center"><a href="#campusdocs">Back to top</a> · <a href="docs/assets/videos/">Launch film credits</a></p>
+<p align="center"><a href="#launch-films">Watch the films</a> · <a href="docs/assets/videos/">Credits</a></p>
