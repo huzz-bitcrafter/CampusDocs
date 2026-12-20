@@ -97,7 +97,7 @@ export function DarkIconRail({
           <button
             type="button"
             onClick={() => onChangeView('notebook')}
-            aria-label={`Notebook 3-Pane Studio (${activeSourceCount} active sources)`}
+            aria-label={`Notebook 3-Pane Studio (${activeSourceCount} active ${activeSourceCount === 1 ? 'source' : 'sources'})`}
             aria-current={activeView === 'notebook' ? 'page' : undefined}
             title="Workspace Studio (Sources · Chat · Studio)"
             className={navBtnClass(activeView === 'notebook')}
@@ -107,7 +107,7 @@ export function DarkIconRail({
           <span
             aria-hidden="true"
             className="pointer-events-none font-mono-code absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent-primary)] text-white text-[10px] font-bold flex items-center justify-center shadow-sm"
-            title={`${activeSourceCount} active sources`}
+            title={`${activeSourceCount} active ${activeSourceCount === 1 ? 'source' : 'sources'}`}
           >
             {activeSourceCount}
           </span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiClient } from './api/client';
+import { apiClient, getAuthToken } from './api/client';
 import {
   CampusDocsApiError,
   type Citation,
@@ -149,11 +149,7 @@ export default function App() {
           setAuthChecking(false);
           return;
         }
-        if (
-          !apiClient.isMockMode &&
-          typeof window !== 'undefined' &&
-          !window.localStorage.getItem('campusdocs_access_token')
-        ) {
+        if (!apiClient.isMockMode && !getAuthToken()) {
           setAuthChecking(false);
           return;
         }
@@ -353,7 +349,12 @@ export default function App() {
 
   const handleBulkSelect = async (selected: boolean) => {
     if (!activeWorkspace) return;
-    const updated = await apiClient.bulkSelectDocuments(activeWorkspace.id, selected);
+    const wid = activeWorkspace.id;
+    const pending = [...toggleQueueRef.current.values()];
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+    }
+    const updated = await apiClient.bulkSelectDocuments(wid, selected);
     setDocuments(updated);
   };
 
