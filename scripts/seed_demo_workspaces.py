@@ -1292,9 +1292,9 @@ def seed_account(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed live CampusDocs UI workspaces, PDFs, and real RAG chats.")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
-    parser.add_argument("--email", required=True)
-    parser.add_argument("--password", required=True)
-    parser.add_argument("--full-name", default="T2 Auth Student")
+    parser.add_argument("--email", default="qa.audit+chrome@campusdocs.local")
+    parser.add_argument("--password", default="TestPass123!")
+    parser.add_argument("--full-name", default="Demo Student")
     parser.add_argument("--no-chats", action="store_true")
     parser.add_argument("--keep-existing-docs", action="store_true")
     parser.add_argument("--force-refresh-chats", action="store_true")

@@ -1,8 +1,8 @@
 # CampusDocs — Verified Implementation Log & Handoff (`Phase 2 → Phase 4 Complete`)
 
 > **Purpose:** Consolidated engineering handoff summarizing every verified code change, pull request, commit SHA, test/POC output, live database/workspace state, performance baseline, and discovered discrepancy across **Phase 2**, **Phase 3**, and **Phase 4** of CampusDocs (`C:\Users\User\Desktop\3skills Projects\3skill Project 1\CampusDocs`). Designed for direct ingestion into your primary project assistant / research chat.  
-> **Generated:** `2026-12-16` · **Repository:** `https://github.com/huzz-bitcrafter/CampusDocs` (`PRIVATE`, `main` protected, 0-approval solo PRs)  
-> **Active Branch / Head Before This Commit:** `main` @ `5a0174d` (`PR #28`) · **Alembic Head:** `cece6c217eb6` (`8` PostgreSQL tables) · **Pinned LLM:** `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite`)
+> **Generated:** `2026-12-16` · **Updated:** `2026-12-20` · **Repository:** `https://github.com/huzz-bitcrafter/CampusDocs` (`PRIVATE`, `main` protected, 0-approval solo PRs)  
+> **Active Branch / Head Before This Commit:** `main` @ `0a4205e` (`PR #37`) · **Alembic Head:** `cece6c217eb6` (`8` PostgreSQL tables) · **Pinned LLM:** `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite`) · **TTS Engine:** `piper` (`C:\Tools\piper\piper.exe`, `en_US-amy-medium.onnx`)
 
 ---
 
@@ -14,7 +14,7 @@
 | **Phase 2 — Workspace & Document Management** | `W2–W3: 7 – 20 Dec 2026` | **COMPLETE** | `#4–#9` | Alembic `8`-table schema, PDF validation (`202` `{uploaded, rejected}`), PyMuPDF + `900/120` chunking + `all-MiniLM-L6-v2` + ChromaDB ingestion, `?access_token=` streaming, atomic deletion (`0` residual vectors), customization/cover upload, formal `POC-3` & `POC-5` |
 | **Phase 3 — Production RAG Pipeline & Gemini Guardrails** | `W4–W5: 21 Dec 2026 – 3 Jan 2027` | **COMPLETE** | `#10–#19` | Unconditional `$and` workspace + active-doc scoping + AST guard, rate-limited/cached `GeminiClient` + telemetry, `CitationValidator`, nested `QueryResponse`, `/usage/quota`, Vitest migration, spec contract sync, live `POC-4`/`POC-6`, hardening |
 | **Phase 4 — Frontend–Backend Integration & Core MVP** | `W5–W6: 28 Dec 2026 – 10 Jan 2027` | **COMPLETE** | `#20–#28` | OpenAPI audit (`24/24`), live `VITE_USE_MOCK_API="false"` UI verified across `T2–T7` in Chrome, `Downloads\campusdocs` catalog parity (`13` workspaces, `16` grounded chats), W6-Exit MVP Demo **`9/9 PASS`**, `Guide Table 4` baselines (`42` pytest, `15` Vitest, `0` `tsc` errors) |
-| **Phase 5 — Voice Interaction, Audio Overviews & Explainer Video** | `W7–W8: 11 – 24 Jan 2027` | **IN PROGRESS** | `#30–#37` | `T0` process-wide `VectorService` / `EmbeddingService` singletons (`docs/poc/phase5_baseline.md`), `piper` TTS narration, `/audio-overview`, `/explainer-videos` (`Pillow` + `ffmpeg`), `POC-7` / `POC-8`, `W7–W8` exits |
+| **Phase 5 — Voice Interaction, Audio Overviews & Explainer Video** | `W7–W8: 11 – 24 Jan 2027` | **COMPLETE** | `#30–#38` | `T0` singletons (`3573724`), Piper TTS (`e46a407`), `/audio-overview` (`fd8340f`), Pillow+FFmpeg MP4 (`2071f19`), media routes `28/28` (`f919494`), T6 frontend wiring (`72a8998`, PR #35), audio/studio stabilization (`0afaa1b`, PR #36), web-quality/a11y (`0a4205e`, PR #37), `POC-7`/`POC-8` & default demo seed (`PR #38`) |
 
 > **Schedule Window Errata (`docs/specs/Phases.md` alignment):** Phase names and exact spec windows above match the headings in `docs/specs/Phases.md` (`Phase 5` was previously mislabeled `W6–W8` here and is corrected to `W7–W8: 11 – 24 Jan 2027`). Per `Phases.md`, `W5` (`28 Dec – 3 Jan`) intentionally overlaps Phase 3's final backend/RAG tasks with Phase 4's UI shell start, and `W8` (`18 – 24 Jan`) overlaps Phase 5 video completion with Phase 6 hardening; in actual execution, Phase 4 ran sequentially after Phase 3 PRs merged (`#20–#28`), and Phase 5 follows on `W7–W8`.
 
@@ -65,7 +65,22 @@ Every task landed on an isolated branch (`phase<N>/<slug>`), passed tests, and m
 | `#26` | **T6** `phase4/chat-live` | `1ee4a0e` | `d2de725` | Verified live Chrome conversation search, create, auto-rename, nested `QueryResponse`, `Cached hit` badge, OOS `INSUFFICIENT_EVIDENCE` card, and Voice STT/TTS diagnostics; added `frontend/src/api/chatGuardrails.test.tsx` (`429 GEMINI_RATE_LIMITED` cooldown banner & `502 GEMINI_UPSTREAM_ERROR` toast branches + `[n]` TTS stripping; `14/14` Vitest) |
 | `#27` | **T7** `phase4/quota-media` | `3ab3388` | `5b89a19` | Verified live `/api/v1/usage/quota` telemetry in `SettingsModal`; implemented pre-fetch `"will be available in Phase 5."` guard in `client.ts` for `generateAudioOverview`, `createExplainerVideo`, and `getMediaArtifact` (`0` HTTP `404`s in Chrome); updated `client.test.ts` (`15/15` Vitest) & `phase4_contract_audit.md` |
 | `#28` | **T8** `phase4/mvp-demo` | `bd37300` | `5a0174d` | Executed & logged W6-Exit MVP Demo (`9/9 PASS`, `docs/poc/phase4_mvp_demo.md`), `Guide Table 4` baselines (`docs/poc/phase4_baseline.md`), `POC-2..6` & `contract_audit.py` regressions, updated `README.md` status badge (`Phase 4 complete`) & `Memory.md` (`42/42` pytest, `15/15` Vitest) |
-| **Handoff** | `docs/phase4-implementation-handoff` | *(this PR)* | *(this PR)* | Extended `scripts/seed_demo_workspaces.py` to prune stale pre-fix `EC302` error chat and seed grounded formula chats across `EC302`, `EC404`, `MA202`, `EC701` (`16/16` grounded stored chats); added `Implementation.md` (`42/42` pytest, `15/15` Vitest) |
+| **Handoff** | `docs/phase4-implementation-handoff` | `18ae7cd` | `18ae7cd` | Extended `scripts/seed_demo_workspaces.py` to prune stale pre-fix `EC302` error chat and seed grounded formula chats across `EC302`, `EC404`, `MA202`, `EC701` (`16/16` grounded stored chats); added `Implementation.md` (`42/42` pytest, `15/15` Vitest) |
+
+### Phase 5 & Final Stabilization (`PR #30–#38`)
+> **PR Numbering Reconciliation:** Original Phase 5 plan allocated `#35` to `T5` (`POC-7`/`POC-8`) and `#36` to `T6` (frontend wiring). In actual execution, `T6` merged first as **`PR #35`** (`72a8998`), followed by the final quality/audio stabilization PRs (**`#36`**, **`#37`**) and formal `POC-7`/`POC-8` + close-out (**`#38`**).
+
+| PR | Task / Branch | Merge SHA | Verified Tests & Deliverables |
+| :--- | :--- | :--- | :--- |
+| `#30` | **T0** `phase5/perf-singleton` | `3573724` | Process-wide `VectorService` / `EmbeddingService` singletons, `docs/poc/phase5_baseline.md` |
+| `#31` | **T1** `phase5/tts-service` | `e46a407` | `audio_service.py` Piper CLI wrapper (`22.05 kHz` WAV), `PIPER_*` config, `/health` `piper` field |
+| `#32` | **T2** `phase5/audio-overview` | `fd8340f` | `POST /api/v1/workspaces/{wid}/messages/{mid}/audio-overview` with caching & workspace isolation |
+| `#33` | **T3** `phase5/explainer-service` | `2071f19` | `video_service.py` (`Pillow` `1280×720` slides + Piper + FFmpeg H.264/AAC MP4) |
+| `#34` | **T4** `phase5/media-routes` | `f919494` | `POST /explainer-videos`, `GET /media/{aid}`, `GET /media/{aid}/download` (`Range 206`), `contract_audit.py` **`28/28`** |
+| `#35` | **T6** `phase5/frontend-wiring` | `72a8998` | Lifted Phase-5 guard in `client.ts`, wired live media components + 4 authorized micro-fixes (`19` Vitest) |
+| `#36` | `fix/audio-playback-studio-crash` | `0afaa1b` | Audio stabilization (`AudioPlaybackController` seq guard, `35ms` post-cancel yield, sentence chunking, replay after stop, `not-allowed` short-circuit, `resume()` guard, `<video>` self-pause fix), `useVoiceInput` `90ms` drain, `StudioDrawer`/`NotebookStudioPanel` `explainer_video` filter, `ExplainerVideoCard` crash guard + `getSlideDurationMs` + unmount guard, `AudioOverviewPlayer` `1.0x` AA contrast (`28` Vitest) |
+| `#37` | `fix/web-quality-and-ui-consistency` | `0a4205e` | Zero AuthPage `401`/`favicon` `404`, shared `splitBoldMarkdownRuns`, singular `PDF`/`source` grammar, `<main>`/`autoComplete`, `DarkIconRail` badge isolation, AA contrast across split view/PDF header/footer, `toggleQueueRef` + `handleBulkSelect` coordination (`32` Vitest) |
+| `#38` | `docs/phase5-closeout-and-default-demo-seed` | *(this PR)* | `docs/poc/poc7_voice_report.md`, `docs/poc/poc8_explainer_report.md`, `docs/poc/phase5_w7_w8_demo.md`, default `scripts/seed_demo_workspaces.py` account (`qa.audit+chrome@campusdocs.local` / `TestPass123!`), updated `Memory.md` & `Implementation.md` (`53` pytest, `32` Vitest) |
 
 ---
 
@@ -132,19 +147,19 @@ Scanned `C:\Users\User\Downloads\campusdocs\src` via `/reverse-engineer-anything
 
 ---
 
-## 5. Verification Matrix & Baselines
+## 5. Verification Matrix & Baselines (Updated 2026-12-20)
 
-- **Full Backend Test Suite (`pytest -v`):** **`42 passed`** (`unit`, `integration`, `security`, live DB/CORS/auth/cascade, `Rules.md §4.3` isolation/citation/refusal gates).
-- **Frontend Static Check & Unit/Guardrail Suite:** `tsc --noEmit` **`0` errors**; Vitest **`15 passed`** across `3` files (`ragLogic.test.ts` `7`, `client.test.ts` `5`, `chatGuardrails.test.tsx` `3`).
-- **Contract Audit (`scripts/contract_audit.py`):** **`PASS`** (`19` OpenAPI paths, `24/24` Phase-4 routes matched, `4` Phase-5 routes guarded in `client.ts`).
-- **POC Suite Regressions (`scripts/run_poc_suite.py`):**
-  - `--phase 2`: `64/64` chunks (`100.0%`) metadata intact; `0` cross-workspace leaks; `0` residual vectors after delete.
-  - `--phase 3`: `3/3` grounded answers (`9/9` verified citations, `0` fabricated); `4/4` (`100.0%`) OOS refusal (`min_in_scope=0.5262`, `max_oos=0.1957`, `margin=0.3305`, refusal latency `59.98–78.37 ms`).
-- **W6-Exit MVP Demo (`docs/poc/phase4_mvp_demo.md`):** **`9 / 9 PASS`** (register/login → 2 workspaces → upload + encrypted/scanned rejections → toggle sources → multi-doc Q&A + cache hit → inline `[1]` page jump + `?access_token=` stream → `Explain` quick action → OOS refusal → document delete removes facts + drops vectors to `0`).
-- **Performance Baselines (`docs/poc/phase4_baseline.md`, Guide Table 4):**
+- **Full Backend Test Suite (`pytest backend -q`):** **`53 passed`** (`26.70s`, `unit`, `integration`, `security`, live DB/CORS/auth/cascade, audio/video/media, `Rules.md §4.3` isolation/citation/refusal gates).
+- **Frontend Static Check, Tests & Build:** `tsc --noEmit` **`0` errors**; Vitest **`32 passed`** across `6` files (`ragLogic.test.ts` `8`, `client.test.ts` `8`, `chatGuardrails.test.tsx` `3`, `useAudioPlayer.test.ts` `4`, `mediaControls.test.tsx` `5`, `webQuality.test.tsx` `4`); `vite build` clean.
+- **Contract Audit (`scripts/contract_audit.py`):** **`PASS`** (`23` OpenAPI paths, **`28/28`** routes matched, **`0`** deferred Phase-5 routes).
+- **POC-7 (`docs/poc/poc7_voice_report.md`):** Chrome (live interactive) **PASS**; Microsoft Edge `Edg/159.0.0.0` (headless CDP) **`8/8` transitions PASS**; Firefox **UNTESTED** (not installed); Piper Audio Overview WAV `808,212` bytes, `22,050 Hz`, `18s`, `8.2s` synthesis, `?access_token=` `200`, isolation `403/404`.
+- **POC-8 (`docs/poc/poc8_explainer_report.md`):** `CS302` (`90.65s` `ffprobe` / `81s` API est, `1,676,148` bytes, `h264 1280×720 + aac`, `5` slides + attribution, `6` refs, `Range 206`) & `CS306` (`86.25s` `ffprobe` / `77s` API est, `1,528,986` bytes, `h264 1280×720 + aac`, `5` slides + attribution, `5` refs, `Range 206`). Free-tier RPD: `3 → 7 / 1500`.
+- **Lighthouse Desktop Audits (isolated context, zero extensions):** AuthPage `0` console errors / `0` `401`/`404` (`<main>` PASS); Home Page Accessibility **`100/100`**, Best Practices **`100/100`**; Split PDF Workspace Accessibility **`100/100`**, Best Practices **`100/100`** (with active `1.0x` Audio Overview button visible, post-`4860361`).
+- **POC Suite Regressions (`scripts/run_poc_suite.py --phase 2`):** `64/64` chunks (`100.0%`) metadata intact; `0` cross-workspace leaks; `0` residual vectors after delete.
+- **W6-Exit MVP Demo (`docs/poc/phase4_mvp_demo.md`):** **`9 / 9 PASS`**.
+- **Performance Baselines (`docs/poc/phase4_baseline.md` & `docs/poc/phase5_baseline.md`):**
   - CPU Embeddings Throughput (`all-MiniLM-L6-v2`, 384-d, batch `32`): `42` chunks in `3,151.94 ms` (**`13.33 chunks/sec`**, `75.05 ms/chunk`).
-  - Upload → Ready Indexing Latency: `8,231.4 ms` (`6p`, `5.32 KB`) to `12,939.2 ms` (`15p`, `1.05 MB`, `42` chunks — well within `<= 30s` PRD target); invalid PDFs fast-fail in `5,735–5,835 ms`.
-  - Query Latency: Cache miss **`5,426.3 ms`** (`gemini-3.5-flash-lite`); repeat cache hit **`2,543.9 ms`** (`0` Gemini tokens, `2.1x` speedup); OOS precheck bypass `60–78 ms`.
+  - Upload → Ready Indexing Latency: `8,231.4 ms` (`6p`, `5.32 KB`) to `12,939.2 ms` (`15p`, `1.05 MB`, `42` chunks — within `<= 30s` PRD target).
 
 ---
 
