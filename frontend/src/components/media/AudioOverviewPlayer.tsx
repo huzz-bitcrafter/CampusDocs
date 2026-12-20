@@ -77,7 +77,7 @@ export function AudioOverviewPlayer({
               onClick={() => onChangeSpeed(s)}
               className={`font-mono-code px-1.5 py-0.5 rounded text-[11px] font-semibold transition-colors ${
                 speed === s
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-sky)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
