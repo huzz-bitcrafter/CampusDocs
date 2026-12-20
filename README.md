@@ -17,12 +17,12 @@
 ## Launch films
 
 <p align="center">
-  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/videos/campusdocs_launch_16x9.jpg"><img src="docs/assets/videos/campusdocs_launch_16x9.webp" width="73%" alt="Full silent CampusDocs launch film. Select to watch in widescreen with sound."></picture></a>
   <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
 </p>
 
 <p align="center">
-  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/brand/play-wide.svg" width="248" alt="Play widescreen film, 16:9, 34 seconds"></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/brand/play-wide.svg" width="248" alt="Play widescreen film with sound, 16:9, 34 seconds"></a>
   <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@1709ac3204cf297e7275f3d96efd2a9bc37caea5/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/brand/play-vertical.svg" width="248" alt="Play vertical film, 9:16, 34 seconds"></a>
 </p>
 

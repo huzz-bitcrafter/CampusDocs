@@ -2,6 +2,8 @@
 
 Both edits run for 33.7 seconds at 30 fps with H.264 video and AAC audio. The MP4s are the original exports. The JPEGs are stills from each edit.
 
+The [silent widescreen preview](campusdocs_launch_16x9.webp) loops the full film in the README. Readers who prefer reduced motion see the landscape poster instead. Select either play button for the original film with sound.
+
 | Source export | Repository file | Poster frame |
 | --- | --- | --- |
 | `CampusDocs_16x9.mp4` | [1920 × 1080](campusdocs_launch_16x9.mp4) | [18.55 s](campusdocs_launch_16x9.jpg) |
