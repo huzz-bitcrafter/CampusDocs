@@ -131,7 +131,7 @@ export function TopHeaderBar({
                   ? 'var(--accent-soft)'
                   : 'color-mix(in srgb, var(--status-warning) 14%, transparent)',
               color:
-                activeSourceCount > 0 ? 'var(--accent-primary)' : 'var(--status-warning)',
+                activeSourceCount > 0 ? 'var(--accent-sky)' : 'var(--status-warning)',
             }}
             title="Manage active workspace PDF sources"
           >
@@ -211,7 +211,7 @@ export function TopHeaderBar({
             <button
               type="button"
               onClick={onOpenDocumentsView}
-              className="font-semibold text-[var(--accent-primary)] underline underline-offset-2 hover:text-[var(--accent-hover)] whitespace-nowrap shrink-0"
+              className="font-semibold text-[var(--accent-sky)] underline underline-offset-2 hover:opacity-80 whitespace-nowrap shrink-0"
             >
               View Doc
             </button>

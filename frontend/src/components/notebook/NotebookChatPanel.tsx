@@ -22,7 +22,7 @@ import type {
   VoiceState,
   Workspace,
 } from '../../types/api';
-import { parseCitationSegments } from '../../utils/ragLogic';
+import { parseCitationSegments, splitBoldMarkdownRuns } from '../../utils/ragLogic';
 import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
 import { CitationChip } from '../chat/CitationChip';
 import { AudioOverviewPlayer } from '../media/AudioOverviewPlayer';
@@ -136,18 +136,15 @@ const WORKSPACE_EDITORIAL: Record<
 };
 
 function renderEditorialSegment(text: string) {
-  // Highlight **bold** markdown tokens cleanly without dangerouslySetInnerHTML
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={i} className="font-semibold text-[var(--text-emphasis)]">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    return <span key={i}>{part}</span>;
-  });
+  return splitBoldMarkdownRuns(text).map((run, i) =>
+    run.bold ? (
+      <strong key={i} className="font-semibold text-[var(--text-emphasis)]">
+        {run.text}
+      </strong>
+    ) : (
+      <span key={i}>{run.text}</span>
+    )
+  );
 }
 
 export function NotebookChatPanel({
@@ -553,7 +550,10 @@ export function NotebookChatPanel({
           {isSubmitting && (
             <div className="inline-flex items-center gap-2.5 text-[13.5px] text-[var(--text-muted)] py-1">
               <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-sky)]" />
-              <span>Retrieving grounded passages from {activeSourceCount} PDFs…</span>
+              <span>
+                Retrieving grounded passages from {activeSourceCount}{' '}
+                {activeSourceCount === 1 ? 'PDF' : 'PDFs'}…
+              </span>
             </div>
           )}
 

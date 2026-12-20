@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiClient } from './api/client';
+import { apiClient, getAuthToken } from './api/client';
 import {
   CampusDocsApiError,
   type Citation,
@@ -77,6 +77,7 @@ export default function App() {
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const pendingRetryRef = useRef<{ question: string; mode: 'text' | 'voice' } | null>(null);
+  const toggleQueueRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const addToast = useCallback(
     (message: string, tone: ToastItem['tone'] = 'success') => {
@@ -145,6 +146,10 @@ export default function App() {
     async function init() {
       try {
         if (forceAuth) {
+          setAuthChecking(false);
+          return;
+        }
+        if (!apiClient.isMockMode && !getAuthToken()) {
           setAuthChecking(false);
           return;
         }
@@ -327,16 +332,29 @@ export default function App() {
     addToast('Conversation deleted', 'info');
   };
 
-  // Document actions
+  // Document actions (serialized per-document so rapid clicks never resolve out of order)
   const handleToggleSource = async (docId: string, selected: boolean) => {
     if (!activeWorkspace) return;
-    const updated = await apiClient.toggleDocumentSelection(activeWorkspace.id, docId, selected);
-    setDocuments((prev) => prev.map((d) => (d.id === docId ? updated : d)));
+    const wid = activeWorkspace.id;
+    const prevTask = toggleQueueRef.current.get(docId) ?? Promise.resolve();
+    const nextTask = prevTask
+      .catch(() => undefined)
+      .then(async () => {
+        const updated = await apiClient.toggleDocumentSelection(wid, docId, selected);
+        setDocuments((prev) => prev.map((d) => (d.id === docId ? updated : d)));
+      });
+    toggleQueueRef.current.set(docId, nextTask);
+    await nextTask;
   };
 
   const handleBulkSelect = async (selected: boolean) => {
     if (!activeWorkspace) return;
-    const updated = await apiClient.bulkSelectDocuments(activeWorkspace.id, selected);
+    const wid = activeWorkspace.id;
+    const pending = [...toggleQueueRef.current.values()];
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+    }
+    const updated = await apiClient.bulkSelectDocuments(wid, selected);
     setDocuments(updated);
   };
 

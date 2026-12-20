@@ -13,7 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { Citation, Message, VoiceState, Workspace } from '../../types/api';
-import { parseCitationSegments } from '../../utils/ragLogic';
+import { parseCitationSegments, splitBoldMarkdownRuns } from '../../utils/ragLogic';
 import { BrandLogo } from '../common/BrandLogo';
 import { EmptyState } from '../common/EmptyState';
 import { ErrorBanner } from '../common/ErrorBanner';
@@ -297,7 +297,22 @@ export function ChatPanel({
                               );
                             }
                           }
-                          return <span key={`${msg.id}-t-${i}`}>{seg.value}</span>;
+                          return (
+                            <span key={`${msg.id}-t-${i}`}>
+                              {splitBoldMarkdownRuns(seg.value).map((run, rIdx) =>
+                                run.bold ? (
+                                  <strong
+                                    key={rIdx}
+                                    className="font-semibold text-[var(--text-emphasis)]"
+                                  >
+                                    {run.text}
+                                  </strong>
+                                ) : (
+                                  <span key={rIdx}>{run.text}</span>
+                                )
+                              )}
+                            </span>
+                          );
                         })}
                       </div>
 
