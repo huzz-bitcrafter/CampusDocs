@@ -19,14 +19,14 @@
 ## Launch film
 
 <p align="center">
-  <a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
-  <a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_16x9.mp4"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
+  <a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_9x16.mp4"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
 </p>
 
 <p align="center">
-  <strong><a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true">Watch widescreen · 16:9</a></strong> &nbsp; · &nbsp;
-  <strong><a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true">Watch vertical · 9:16</a></strong><br>
-  <sub>34 seconds each · MP4 · <a href="docs/assets/videos/">Film summary and credits</a></sub>
+  <strong><a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_16x9.mp4">Watch widescreen · 16:9</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://cdn.jsdelivr.net/gh/huzz-bitcrafter/CampusDocs@2f630dd5f15b97afc18f1afbef7073360b344102/docs/assets/videos/campusdocs_launch_9x16.mp4">Watch vertical · 9:16</a></strong><br>
+  <sub>34 seconds each · Download MP4 <a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true">16:9</a> / <a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true">9:16</a> · <a href="docs/assets/videos/">Film summary and credits</a></sub>
 </p>
 
 **“How does TCP connect?”** A study group has twelve PDFs open. CampusDocs finds the three-way handshake in the selected notes and links the answer to page 4. Click the citation to read the passage in context.
