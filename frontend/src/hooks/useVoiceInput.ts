@@ -188,7 +188,7 @@ export function useVoiceInput({
   }, [isSpeaking, onFinalTranscript, onInterimTranscript, onInterruptSpeech]);
 
   const toggleListening = useCallback(() => {
-    if (isListening) {
+    if (isListening || startTimerRef.current !== null) {
       stopListening();
     } else {
       startListening();

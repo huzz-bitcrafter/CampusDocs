@@ -166,8 +166,13 @@ export class AudioPlaybackController {
         },
         onError: (err) => {
           if (mySeq !== this.seq) return;
-          // Ignore spurious cancellation events; avoid leaving state stuck if browser TTS errors
+          // Ignore spurious cancellation events; abort cleanly on fatal policy/engine errors
           if (err === 'canceled' || err === 'interrupted') return;
+          if (err === 'not-allowed' || err === 'synthesis-unavailable' || err === 'audio-busy') {
+            this.clearTimers();
+            this.emit({ isPlaying: false, isPaused: false });
+            return;
+          }
           if (startIdx + 1 < this.chunks.length) {
             this.speakFromIndex(startIdx + 1, this.state.speed, mySeq);
           } else {
@@ -250,7 +255,7 @@ export class AudioPlaybackController {
   }
 
   resume() {
-    if (!this.state.activeId) return;
+    if (!this.state.activeId || !this.state.isPaused) return;
     if (this.needsRestartOnResume && this.lastTrack) {
       this.play(
         this.lastTrack.id,
@@ -274,7 +279,6 @@ export class AudioPlaybackController {
     this.seq += 1;
     this.clearTimers();
     this.needsRestartOnResume = false;
-    this.opts.pauseDomMedia?.();
     try {
       this.opts.cancelSpeech();
     } catch {

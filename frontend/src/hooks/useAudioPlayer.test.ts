@@ -176,4 +176,72 @@ describe('useAudioPlayer audio stabilization helpers (TDD)', () => {
 
     vi.useRealTimers();
   });
+
+  it('does not pause DOM video on stop(), short-circuits on not-allowed, and guards resume() when not paused', () => {
+    const ControllerCtor = (audioHookModule as Record<string, unknown>).AudioPlaybackController as new (opts: {
+      onStateChange: (s: {
+        activeId: string | null;
+        isPlaying: boolean;
+        isPaused: boolean;
+        speed: 1 | 1.25 | 1.5;
+        progress: number;
+      }) => void;
+      speakChunk: (text: string, rate: number, handlers: { onEnd: () => void; onError: (err?: string) => void }) => void;
+      cancelSpeech: () => void;
+      pauseSpeech: () => void;
+      resumeSpeech: () => void;
+      pauseDomMedia?: () => void;
+      isSpeakingOrPending?: () => boolean;
+      delayMs?: number;
+    }) => {
+      play: (id: string, text: string, durationSec?: number) => void;
+      stop: () => void;
+      resume: () => void;
+    };
+
+    vi.useFakeTimers();
+    const spoken: Array<{ text: string; handlers: { onEnd: () => void; onError: (err?: string) => void } }> = [];
+    let latestState = { activeId: null as string | null, isPlaying: false, isPaused: false, speed: 1 as 1 | 1.25 | 1.5, progress: 0 };
+    const pauseDomMedia = vi.fn();
+    const resumeSpeech = vi.fn();
+
+    const ctrl = new ControllerCtor({
+      onStateChange: (s) => {
+        latestState = s;
+      },
+      speakChunk: (text, _rate, handlers) => {
+        spoken.push({ text, handlers });
+      },
+      cancelSpeech: vi.fn(),
+      pauseSpeech: vi.fn(),
+      resumeSpeech,
+      pauseDomMedia,
+      isSpeakingOrPending: () => false,
+      delayMs: 35,
+    });
+
+    const multiChunk =
+      `${'First sentence about TCP slow start and window doubling per round trip time. '.repeat(2)}` +
+      `${'Second sentence about three duplicate acknowledgments and fast retransmit recovery. '.repeat(2)}`;
+    ctrl.play('m-1', multiChunk, 30);
+    expect(pauseDomMedia).toHaveBeenCalledTimes(1);
+
+    // Calling stop() (e.g. from <video onPlay>) must NOT pause DOM <video>/<audio>
+    ctrl.stop();
+    expect(pauseDomMedia).toHaveBeenCalledTimes(1);
+
+    // Fatal 'not-allowed' error must NOT spam remaining chunks
+    ctrl.play('m-2', multiChunk, 30);
+    const beforeLen = spoken.length;
+    spoken[beforeLen - 1].handlers.onError('not-allowed');
+    expect(spoken.length).toBe(beforeLen);
+    expect(latestState.isPlaying).toBe(false);
+
+    // resume() after completion / non-paused state must be a no-op
+    ctrl.resume();
+    expect(resumeSpeech).not.toHaveBeenCalled();
+    expect(latestState.isPlaying).toBe(false);
+
+    vi.useRealTimers();
+  });
 });

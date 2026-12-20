@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -65,10 +65,20 @@ export function ExplainerVideoCard({
   const currentStepOrder = STEP_ORDER[artifact.pipeline_step] ?? 0;
   const uniqueSources = new Set(artifact.citations.map((c) => c.file_name)).size;
   const audioKey = `video-${artifact.id}-${slideIdx}`;
+  const playingDeckRef = useRef(playingDeck);
+  const activeAudioIdRef = useRef(activeAudioId);
+  playingDeckRef.current = playingDeck;
+  activeAudioIdRef.current = activeAudioId;
 
   useEffect(() => {
-    if (hasLiveVideo) setViewTab('video');
-  }, [hasLiveVideo]);
+    if (!hasLiveVideo) return;
+    if (playingDeckRef.current || activeAudioIdRef.current?.startsWith(`video-${artifact.id}-`)) {
+      setPlayingDeck(false);
+      onStopNarration();
+    }
+    setViewTab('video');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasLiveVideo, artifact.id]);
 
   useEffect(() => {
     if (!playingDeck || viewTab !== 'slides' || artifact.status !== 'ready' || slides.length === 0) {
@@ -91,10 +101,15 @@ export function ExplainerVideoCard({
 
   useEffect(() => {
     return () => {
-      onStopNarration();
+      if (
+        playingDeckRef.current ||
+        activeAudioIdRef.current?.startsWith(`video-${artifact.id}-`)
+      ) {
+        onStopNarration();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [artifact.id]);
 
   const handleTogglePlayDeck = () => {
     if (playingDeck) {

@@ -358,7 +358,15 @@ export function NotebookStudioPanel({
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={audioPlayer.replay}
+                        onClick={() =>
+                          isDeepDiveActive
+                            ? audioPlayer.replay()
+                            : audioPlayer.play(
+                                deepDiveId,
+                                deepDiveAudio.script,
+                                deepDiveAudio.durationSec
+                              )
+                        }
                         aria-label="Replay Audio Overview"
                         className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile-hover)]"
                       >
