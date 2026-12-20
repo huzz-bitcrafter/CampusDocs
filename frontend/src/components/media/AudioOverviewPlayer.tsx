@@ -77,7 +77,7 @@ export function AudioOverviewPlayer({
               onClick={() => onChangeSpeed(s)}
               className={`font-mono-code px-1.5 py-0.5 rounded text-[11px] font-semibold transition-colors ${
                 speed === s
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-sky)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -125,7 +125,7 @@ export function AudioOverviewPlayer({
 
           <button
             type="button"
-            onClick={onReplay}
+            onClick={isCurrent ? onReplay : onPlay}
             aria-label="Replay audio overview"
             title="Replay"
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition-colors"
