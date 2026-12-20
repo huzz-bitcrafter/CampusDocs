@@ -1,197 +1,245 @@
 <div align="center">
 
+<img src="frontend/public/favicon.svg" alt="" width="84" height="84">
+
 # CampusDocs
 
-**A multi-document RAG academic knowledge assistant — upload your course PDFs, ask questions, and get answers you can trust, with citations down to the exact page.**
+**Ask your course PDFs a question. Open the page that answers it.**
 
-`React 19` · `TypeScript` · `Vite` · `FastAPI` · `PostgreSQL` · `ChromaDB` · `Gemini (free tier)` · `PyMuPDF`
+[![Phase 5 complete](https://img.shields.io/badge/Phase_5-complete-18794e)](#roadmap)
+[![Backend tests](https://img.shields.io/badge/pytest-53_passed-2459c4)](#verification)
+[![Frontend tests](https://img.shields.io/badge/Vitest-32_passed-2459c4)](#verification)
+[![Local narration](https://img.shields.io/badge/Piper-local_TTS-374151)](#audio-and-narration)
+[![Answer generation](https://img.shields.io/badge/Gemini-free_tier-374151)](#architecture)
 
-![Status](https://img.shields.io/badge/status-Phase%204%20complete-2E7D32)
-![Frontend](https://img.shields.io/badge/frontend-frozen%20baseline-0E0E10)
-![LLM](https://img.shields.io/badge/LLM-Gemini%20free%20tier%20only-8AB4F8)
-![License](https://img.shields.io/badge/license-private%20academic%20project-282A2C)
+[Try the demo](#quick-start) · [Run the full app](#live-setup) · [Explore the architecture](#architecture) · [Read the test reports](#verification)
 
 </div>
 
-![CampusDocs UI preview](docs/assets/mockups/CampusDocUIdemo1.webp)
+## Launch film
 
----
+<p align="center">
+  <a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true"><img src="docs/assets/videos/campusdocs_launch_16x9.jpg" width="73%" alt="Watch the landscape film. CampusDocs shows a course workspace on a laptop and phone."></a>
+  <a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true"><img src="docs/assets/videos/campusdocs_launch_9x16.jpg" width="23%" alt="Watch the vertical film. A TCP answer links to page 4 of the lecture notes."></a>
+</p>
 
-CampusDocs replicates the NotebookLM workflow for university coursework: subject-separated **workspaces**, drag-and-drop **PDF ingestion** with page-preserving extraction, **grounded Q&A** backed by local sentence-transformer embeddings and ChromaDB, and **deterministic `[n]` citations** that name the file and page every claim came from — refusing to answer when the uploaded documents don't contain the evidence. Voice input, spoken answers, Audio Overviews, and a source-grounded explainer-video studio sit on top of the verified RAG core.
+<p align="center">
+  <strong><a href="docs/assets/videos/campusdocs_launch_16x9.mp4?raw=true">Watch widescreen · 16:9</a></strong> &nbsp; · &nbsp;
+  <strong><a href="docs/assets/videos/campusdocs_launch_9x16.mp4?raw=true">Watch vertical · 9:16</a></strong><br>
+  <sub>34 seconds each · MP4 · <a href="docs/assets/videos/">Film summary and credits</a></sub>
+</p>
 
-Every engineering decision is pinned by the specification set in [`docs/specs/`](docs/specs/) and enforced by the binding rules in [`docs/specs/Rules.md`](docs/specs/Rules.md): Gemini is the sole LLM provider (free tier, server-side key only), workspace isolation is enforced in the backend and vector layer (never in UI filters), and citations are validated against real retrieved chunk metadata — never trusted from model output.
+**“How does TCP connect?”** A study group has twelve PDFs open. CampusDocs finds the three-way handshake in the selected notes and links the answer to page 4. Click the citation to read the passage in context.
 
-## Features
+Create a workspace for each course, upload your PDFs, and choose which files can contribute to an answer. If the selected pages lack enough evidence, CampusDocs says so. Turn a supported answer into an Audio Overview or use Studio to generate a narrated explainer.
 
-| Area | What it does | Status |
-|---|---|---|
-| **Workspaces** | Subject-isolated workspaces (per-user), rename/customize, cover images, custom summaries, cascade delete | Live — Phase 2 merged (PRs #4–#9) |
-| **PDF ingestion** | Upload `.pdf` ≤ 25 MB (magic-byte + MIME + size validation), page-preserving PyMuPDF extraction, header/footer cleaning, encrypted / empty / scanned-PDF rejection with clear error codes | Live — background pipeline + status polling (PRs #5–#7) |
-| **RAG core** | Deterministic 900/120 chunking → `all-MiniLM-L6-v2` (384-d) → ChromaDB `campusdocs_chunks` → workspace-scoped top-5 retrieval | Verified in POC-2/3/5 |
-| **Grounded answers** | Gemini Flash (free tier, model pinned via `GEMINI_MODEL`) with rate-limit handling, response caching, `CitationValidator`, and calibrated insufficient-evidence refusal | Live — Phase 3 merged, verified in live POC-4/6 |
-| **Chat** | Multi-conversation history per workspace, inline `[1]` citation chips with hover excerpts, click-to-jump PDF viewer | Live — wired end-to-end (Phase 4 PRs #20–#28) |
-| **Voice & media** | Browser speech input/output, per-answer Audio Overviews, explainer-video studio (storyboard → slides → narration → MP4) | Voice & quota live; Audio/Video Phase 5 (graceful toast guard) |
-| **Mock ↔ Live** | `VITE_USE_MOCK_API` toggle runs the whole UI against a local mock adapter (zero backend) or the real FastAPI server | Complete — W6-Exit MVP Demo verified (`9/9 PASS`) |
+## Inside the app
+
+[![Computer Networks notebook with selected sources, chat and Studio](docs/assets/screenshots/notebook.png)](docs/assets/screenshots/notebook.png)
+
+<details>
+<summary>See the workspace library and split PDF view</summary>
+
+### Workspace library
+
+![Course workspaces in the demo library](docs/assets/screenshots/workspaces.png)
+
+### Check a citation
+
+![An answer and the cited page open side by side](docs/assets/screenshots/citation.png)
+
+</details>
+
+*Screenshots use the built-in demo data. The launch films illustrate the same workflow.*
+
+| Task | What CampusDocs does |
+| --- | --- |
+| Organize a course | Keep conversations and up to 50 PDFs per workspace. Select individual sources before each question. |
+| Import notes | Extract text page by page from PDFs up to 25 MB each. Flag encrypted, empty or image-only files. |
+| Check an answer | Follow numbered citations such as `[1]` to a file and page. Select text to explain, summarize or extract key points. |
+| Study by ear | Dictate a question, listen to a reply or generate a downloadable Audio Overview. |
+| Review a topic | Build an MP4 from a cited storyboard, slides and local narration. |
+
+## Quick start
+
+For a browser-only preview with sample courses, use Node.js 22.12+ and npm. Run these commands in PowerShell from the repository root.
+
+```powershell
+cd frontend
+npm ci
+$env:VITE_USE_MOCK_API = "true"
+npm run dev -- --port 3000
+```
+
+Open [localhost:3000](http://localhost:3000). The demo opens the workspace library automatically. Choose **Computer Networks & TCP/IP Reference Pack** and click citation **[1]** to open page 4. The preview simulates API calls and media generation.
+
+## Live setup
+
+Use Python 3.11 or 3.12, PostgreSQL, a Gemini API key and the frontend tools above. Install FFmpeg for MP4 export and [configure Piper](#audio-and-narration) for narration.
+
+### 1. Configure the backend
+
+From the repository root, create `.env` from [the template](.env.example) if needed. Keep existing values when upgrading.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+| Root setting | Value |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string using `postgresql+psycopg://` |
+| `JWT_SECRET_KEY` | A private random value of at least 32 characters. Use 48 or more. |
+| `GEMINI_API_KEY` | Server-side Gemini key |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | Use the model IDs in the template. |
+| `STORAGE_DIR` / `CHROMA_PERSIST_DIR` | Persistent paths for uploads, generated media and vectors. Defaults are `data` and `data/chroma`. |
+| `CORS_ORIGINS` | Include the browser origin, e.g. `http://localhost:3000`. |
+
+### 2. Start the API
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Check [API health](http://127.0.0.1:8000/api/v1/health) for database, vector store and media availability. Allow time for the first embedding model download.
+
+### 3. Connect the frontend
+
+In a fresh terminal at the repository root, run the following. Stop the preview first if it is using port 3000.
+
+```powershell
+cd frontend
+npm ci
+$env:VITE_USE_MOCK_API = "false"
+$env:VITE_API_BASE_URL = "http://127.0.0.1:8000/api/v1"
+npm run dev -- --port 3000
+```
+
+Register a student account at [localhost:3000](http://localhost:3000). To persist the two frontend settings, use [frontend/.env.example](frontend/.env.example) as a guide for `frontend/.env.local`.
+
+<details>
+<summary>Optional demo data for a local development database</summary>
+
+With the API running, review [the seeder](scripts/seed_demo_workspaces.py) and run `.\backend\.venv\Scripts\python.exe scripts\seed_demo_workspaces.py` from the repository root. It creates demo records and uploads PDFs, and can consume Gemini quota. Use a development database.
+
+</details>
+
+## Audio and narration
+
+Browser speech handles dictation and in-app read-aloud. The backend uses **Piper** for generated WAV files and video narration. Changing Piper affects newly generated files. Browser playback can use a different voice.
+
+1. Install the Piper executable and a matching voice model and JSON configuration.
+2. Set the following fields in the root `.env`. The sample uses `en_US-amy-medium`.
+3. Restart the API, check Piper availability in [health](http://127.0.0.1:8000/api/v1/health) and generate media from a new answer. A previous answer can return a cached file.
+
+| Setting | Purpose |
+| --- | --- |
+| `TTS_PROVIDER` / `TTS_PIPER_VOICE` | `piper` and the voice name |
+| `PIPER_BIN_PATH` | Path to the Piper executable |
+| `PIPER_VOICE_MODEL_PATH` / `PIPER_VOICE_CONFIG_PATH` | Matching `.onnx` and `.onnx.json` files |
+| `PIPER_SAMPLE_RATE_HZ` / `PIPER_TIMEOUT_SECONDS` | Sample rate and synthesis timeout, defaulting to `22050` and `60` |
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    subgraph FE["Frontend — React 19 + TS + Vite + Tailwind"]
-        UI["Auth · Workspaces · Documents Manager\nPDF Viewer · Chat · Voice · Studio"]
-    end
-    subgraph BE["Backend — FastAPI"]
-        API["/api/v1 REST · JWT auth\nworkspace isolation on every route"]
-        SVC["Services: storage · pdf · chunking\nembedding · vector · llm · rag"]
-    end
-    subgraph DATA["Data & Storage"]
-        PG[("PostgreSQL\nusers · workspaces · documents\npages · conversations · messages\nmedia_artifacts · api_usage_logs")]
-        CH[("ChromaDB\ncampusdocs_chunks")]
-        FS[("data/\nuploads · media · chroma")]
-    end
-    GEM["Gemini API\n(free tier only)"]
-    ST["Sentence Transformers\nall-MiniLM-L6-v2"]
-
-    UI -->|REST + Bearer JWT| API
-    API --> SVC
-    SVC --> PG & CH & FS
-    SVC --> ST & GEM
+flowchart TD
+    UI["React + TypeScript"] --> API["FastAPI • authenticated workspace"]
+    API --> DB[("PostgreSQL")]
+    API --> Ingest["PyMuPDF • page text and chunks"]
+    Ingest --> Embed["Local MiniLM embeddings"]
+    Embed --> Vector[("ChromaDB")]
+    API --> Query["Retrieve from selected PDFs"]
+    Query --> Vector
+    Query --> Answer["Gemini • answer and citation validation"]
+    Answer --> UI
+    Answer --> Audio["Piper • WAV narration"]
+    Audio --> Video["Pillow + FFmpeg • MP4"]
 ```
 
-Reference diagrams from [`docs/assets/diagrams/`](docs/assets/diagrams/):
+The index keeps each chunk's workspace, file and page. Retrieval filters candidates by workspace and selected documents. The backend checks citation references against retrieved metadata. Open the page to judge whether the passage supports the answer.
 
-![CampusDocs system architecture](docs/assets/diagrams/campusdocs_system_architecture.png)
-
-![CampusDocs RAG data flow](docs/assets/diagrams/campusdocs_rag_data_flow.png)
-
-Full detail: [`docs/specs/Architecture.md`](docs/specs/Architecture.md).
-
-## Project structure
+<details>
+<summary>Project structure</summary>
 
 ```text
-CampusDocs/
-├── README.md                        # this file
-├── Memory.md                        # session state log — updated every working session
-├── .env.example                     # all config keys, blank values
-├── .gitignore                       # node_modules, dist, .env, data/, __pycache__ …
-├── backend/
-│   ├── requirements.txt             # pinned, Rules.md §1.1 approved packages only
-│   ├── app/
-│   │   ├── main.py                  # FastAPI app, CORS, routers, error handlers
-│   │   ├── core/                    # config (pydantic-settings) · security (JWT) · errors
-│   │   ├── db/                      # SQLAlchemy session + 8 ORM models
-│   │   ├── schemas/                 # Pydantic DTOs — mirror frontend/src/types
-│   │   ├── api/v1/                  # health · auth · workspaces · documents · chat · usage (media gen: Phase 5)
-│   │   └── services/                # storage · pdf · vector · llm · rag · citations (Phase 2/3, live)
-│   └── tests/                       # unit · integration · security (POC-5 isolation)
-├── frontend/                        # frozen AI Studio baseline — no UI rewrites without sign-off
-│   ├── src/api/                     # client.ts (typed fetch + Bearer) · mockAdapter · mockData
-│   ├── src/components/              # 30 components across layout/documents/viewer/chat/…
-│   ├── src/pages/                   # AuthPage · WorkspacesHomePage · WorkspacePage · DocumentsManagerPage
-│   ├── src/hooks/                   # useVoiceInput · useAudioPlayer · useTheme · useDocumentPolling
-│   ├── src/types/                   # api.ts · workspace.ts — the frozen API contract
-│   └── src/utils/                   # ragLogic.ts — chunking/citation logic + tests
-├── scripts/
-│   └── extract_pdf.py               # walking skeleton: POC-1 → POC-4 (+ POC-5/6 probes)
-├── data/                            # gitignored runtime storage: uploads/ · chroma/ · media/
-└── docs/
-    ├── specs/                       # PRD · Architecture · Design · Phases · Rules + 3 REA findings
-    ├── operations/                  # backend operations guide · verification report
-    ├── poc/                         # POC outputs & empirical tuning logs
-    ├── assets/                      # diagrams/ · mockups/
-    ├── source-reports/              # development roadmap guide · progress report (PDF)
-    └── research/                    # preliminary report draft · NotebookLM reference
+backend/
+  app/api/v1/         Auth, workspaces, documents, conversations and media
+  app/services/       Extraction, chunking, embedding, vector search, Gemini and RAG
+    audio_service.py  Piper synthesis and Audio Overviews
+    video_service.py  Storyboards, slides and MP4 encoding
+  alembic/            Database migrations
+  tests/              Unit, integration and security checks
+frontend/
+  public/             Shared launch logo and favicon
+  src/api/            Live client and mock adapter
+  src/components/     Dashboard, notebook, viewer, chat and media controls
+scripts/              Demo seeding, POC runs and API contract checks
+docs/                 Specifications, launch films, screenshots and test reports
+data/                 Local runtime files, ignored by Git
 ```
 
-## Getting started
+</details>
 
-**Prerequisites:** Python 3.11+, Node.js 20+, and a PostgreSQL database (local install, [Neon](https://neon.tech), or [Supabase](https://supabase.com) used purely as a Postgres host — see [`docs/operations/CampusDocs_Backend_Operations_Guide.md`](docs/operations/CampusDocs_Backend_Operations_Guide.md)).
+## Verification
 
-**1 — Configure the backend.** Copy `.env.example` → `.env` at the repo root and fill in:
+The badges summarize the [Phase 5 checkpoint](docs/poc/phase5_w7_w8_demo.md). These are recorded results from that build.
 
-| Key | What it is | Notes |
-|---|---|---|
-| `GEMINI_API_KEY` | Google AI Studio API key | free tier; server-side only — never in `frontend/` |
-| `DATABASE_URL` | Postgres connection string | use the `postgresql+psycopg://` scheme |
-| `JWT_SECRET_KEY` | ≥ 48 random chars | generate with PowerShell/OpenSSL |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | re-pinned 2026-12-14 after live 404s; fallback `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite`; PRD §10 OQ #2 |
-| `CHROMA_PERSIST_DIR` / `STORAGE_DIR` | `data/chroma` / `data` | auto-created |
-| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | dev origins |
+| Check | Recorded result |
+| --- | --- |
+| [Extraction and chunking](docs/poc/poc1-4_observations.md) | Text retained by page. 900-character chunks with 120-character overlap. |
+| [Retrieval and isolation](docs/poc/poc3_poc5_report.md) | Top-five results spanned multiple PDFs on 2 of 3 test questions. No cross-workspace chunks in the isolation probe. |
+| [Citations and refusals](docs/poc/poc4_poc6_report.md) | 7 of 7 citations validated and all 4 out-of-scope questions declined. |
+| [Live study workflow](docs/poc/phase4_mvp_demo.md) | 9 of 9 steps passed, from registration through deletion. |
+| [Voice and Audio Overviews](docs/poc/poc7_voice_report.md) | Playback checked in Chrome and Edge. Firefox remains unverified. |
+| [Explainer videos](docs/poc/poc8_explainer_report.md) | Two playable MP4s from different courses, 90.65 s and 86.25 s. |
+| [Regression checks](docs/poc/phase5_w7_w8_demo.md) | 53 backend tests, 32 frontend tests and 28 API contract checks passed. |
 
-The backend **fails loudly at boot** on missing critical config — there are no silent fallbacks.
+Run from the repository root after setup. The live health test uses the configured database. The contract audit starts a temporary API on port 8018 if needed and updates local audit reports.
 
-**2 — Run the backend.**
 ```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
-alembic upgrade head        # once migrations exist
-uvicorn app.main:app --reload --port 8000
+.\backend\.venv\Scripts\python.exe -m pytest backend -q
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+.\backend\.venv\Scripts\python.exe scripts\contract_audit.py
 ```
-
-**3 — Run the frontend.**
-```powershell
-cd frontend
-npm install
-npm run dev -- --port 3000  # http://localhost:3000 (Vite dev server)
-```
-
-`VITE_USE_MOCK_API="true"` (the default in `frontend/.env.example`) previews the full UI with no backend; set `VITE_USE_MOCK_API="false"` and `VITE_API_BASE_URL="http://localhost:8000/api/v1"` in `frontend/.env.local` (gitignored) to hit the live FastAPI server.
-
-## Testing & POC evidence
-
-| Check | Result | Where |
-|---|---|---|
-| POC-1 page-preserving extraction | 100% non-empty pages (15/15, 6/6); 3/3 negative fixtures rejected (`PDF_ENCRYPTED`, `PDF_SCANNED_NO_TEXT`, `PDF_EMPTY`) | `scripts/extract_pdf.py`, `docs/poc/` |
-| POC-2 chunking + embeddings | 900/120 → 59 chunks in 1417 ms (384-d unit vectors) — chosen over 600/100 (33% fewer chunks, 34% faster) | `docs/poc/` |
-| POC-3 multi-doc retrieval | top-5 crosses ≥ 2 PDFs (2/3 formal hit-rate at skeleton stage) | `docs/poc/` |
-| POC-5 workspace isolation probe | 0 cross-workspace chunks with the mandatory `workspace_id` filter | `backend/tests/` |
-| POC-6 out-of-scope probe | OOS query similarity 0.1957 — below any sane refusal threshold | `docs/poc/` |
-| W6-Exit MVP Demo & Baselines | Live `9/9` E2E workflow (`register → workspaces → PDFs → toggle → multi-doc Q&A → citation jump → Explain → OOS refusal → delete vanishes`); indexing `8.2–12.9s`, query miss `5.43s` / hit `2.54s` | `docs/poc/phase4_mvp_demo.md`, `phase4_baseline.md` |
-| Frontend | `tsc --noEmit` 0 errors · `15/15` Vitest tests (`ragLogic.test.ts`, `client.test.ts`, `chatGuardrails.test.tsx`) | `npm run lint` & `npm run test` |
-| Backend | `pytest -v` — `42` passed (`unit` + `integration` + `security` + live health/auth/cascade) | `backend/tests/` |
-| Secret scan | 0 secrets in `frontend/dist/` | Rules §3.1 gate |
-
-## Git workflow
-
-- `main` is protected: changes land via pull requests from feature branches.
-- **Every new feature gets its own branch and commit(s)** (Rules.md §5.4): `phase<N>/<kebab-desc>`, `feat/<scope>`, `fix/<scope>`, `docs/<kebab-desc>`.
-- Conventional Commits only: `feat|fix|test|docs|refactor|chore|poc(scope): summary`.
-- Retrieval/RAG changes must re-pass the POC-5 isolation + citation + refusal regression gates before merge (Rules §4.3).
-- `Memory.md` is updated at the end of every working session.
-
-## Documentation map
-
-| Document | Purpose |
-|---|---|
-| [`docs/specs/PRD.md`](docs/specs/PRD.md) | Product requirements, personas, acceptance criteria, resolved open questions |
-| [`docs/specs/Architecture.md`](docs/specs/Architecture.md) | Four-layer architecture, data model, REST contract, Gemini guardrails |
-| [`docs/specs/Design.md`](docs/specs/Design.md) | Dual-theme design tokens (Neutral Obsidian Dark / Material 3 Academic Light), wireframes |
-| [`docs/specs/Phases.md`](docs/specs/Phases.md) | Week-by-week execution plan, POC gates, cut-line policy |
-| [`docs/specs/Rules.md`](docs/specs/Rules.md) | **Binding** engineering rules: approved/forbidden libs, security, testing, git |
-| [`docs/operations/CampusDocs_Backend_Operations_Guide.md`](docs/operations/CampusDocs_Backend_Operations_Guide.md) | Day-to-day backend operations for Postgres/Alembic/Chroma (Supabase-transition friendly) |
-| [`docs/operations/CampusDocs_Verification_Report.md`](docs/operations/CampusDocs_Verification_Report.md) | Independent verification of the kickoff-plan steps and UI preservation |
-| [`Memory.md`](Memory.md) | Live session state: done / in-progress / decisions / gotchas |
 
 ## Roadmap
 
-| Phase | Scope (Phases.md) | Target window | Status |
-|---|---|---|---|
-| 1 — Foundation & walking skeleton | Repo, POC-1→4, empirical chunk tuning | W1 (30 Nov – 6 Dec 2026) | ✅ Done |
-| 2 — Workspace & document management | Auth, CRUD, Alembic schema, upload/extract/index/delete | W2–W3 (7 – 20 Dec 2026) | 🔄 In progress (scaffold + tests done) |
-| 3 — Production RAG & Gemini guardrails | Rate limiter, caching, CitationValidator, refusal calibration | W4–W5 (21 Dec – 3 Jan 2027) | ⏳ Next |
-| 4 — Frontend ↔ backend integration | Wire frozen UI to live API, MVP demo checkpoint | W5–W6 (28 Dec – 10 Jan 2027) | ⏳ Planned |
-| 5 — Voice, Audio Overviews, explainer video | Piper TTS, storyboard, FFmpeg MP4 (cut-line guarded) | W7–W8 (11 – 24 Jan 2027) | ⏳ Planned |
-| 6 — Hardening & final presentation | 10 test suites, 20/20 citation audit, deployment | W9 (18 – 31 Jan 2027) | ⏳ Planned |
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Walking skeleton and extraction experiments | Complete · PRs #1–3 |
+| 2 | Accounts, workspaces and ingestion | Complete · PRs #4–9 |
+| 3 | Retrieval, citations and Gemini guardrails | Complete · PRs #10–19 |
+| 4 | Live frontend integration | Complete · PRs #20–29 |
+| 5 | Voice, audio and video | Complete · PRs #30–38 |
+| 6 | Ten test suites, 20-answer citation audit, 100-page benchmark and final demo | Planned |
 
-## Security notes
+### Planned additions
 
-- Gemini and database credentials live **only** in the backend `.env` (gitignored); `.env.example` ships blank placeholders.
-- All uploads/media are stored outside any public static path and streamed exclusively through authenticated, workspace-authorized endpoints.
-- Every ChromaDB query is forced through `VectorService.query_workspace(...)`, which injects the `workspace_id` filter — direct `collection.query()` calls from routes are forbidden (POC-5).
-- Extracted PDF text is sanitized (control-char stripping) and wrapped in explicit data-only context delimiters to resist prompt injection; the frontend never renders model output as raw HTML.
+The current release answers questions from your selected PDFs. The following work is planned, in order.
+
+1. Integrate the selected UI libraries and MCP connectors.
+2. Add Google and LinkedIn sign-in.
+3. Add AI web search and let students find and collect PDFs from within a workspace when their notes lack evidence.
+4. Offer general chat alongside source-grounded study sessions.
+5. Verify the integrated features, complete the final benchmarks and deploy.
+
+## Documentation
+
+- **Product** · [Requirements](docs/specs/PRD.md) · [Interface design](docs/specs/Design.md) · [Milestones](docs/specs/Phases.md)
+- **Engineering** · [Architecture](docs/specs/Architecture.md) · [Backend operations](docs/operations/CampusDocs_Backend_Operations_Guide.md) · [Implementation history](Implementation.md)
+- **Verification** · [Proofs of concept](docs/poc/) · [Performance measurements](docs/poc/phase5_baseline.md) · [Demo checklist](docs/poc/phase5_w7_w8_demo.md)
+
+### Contributing and security
+
+Use a feature branch, Conventional Commits and a pull request to `main`. For retrieval changes, rerun the isolation, citation and refusal tests in the [engineering rules](docs/specs/Rules.md).
+
+Keep credentials in the root `.env`. Treat all `VITE_` variables as public. Store uploads, vector data and generated media outside the public web directory. Embeddings and Piper run locally. The backend sends selected text to Gemini for generation, so use documents you have permission to share.
 
 ---
 
-*Private academic project — final-semester engineering deliverable, demo window January 2027. See `docs/source-reports/CampusDocs_Development_Roadmap_Guide.pdf` for the institutional schedule.*
+<p align="center"><a href="#campusdocs">Back to top</a> · <a href="docs/assets/videos/">Launch film credits</a></p>
