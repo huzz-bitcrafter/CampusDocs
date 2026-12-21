@@ -1,4 +1,58 @@
-# POC-7: Voice Interaction & Browser Speech Matrix Report
+# POC-7 voice and Audio Overview verification
+
+## Piper playback on 2026-12-22
+
+At baseline `0010021`, the browser spoke the returned text as soon as the POST finished. The server was still generating the Piper recording. Replay and Studio could also bypass the WAV.
+
+Both chat layouts and Studio now check the requested recording's identity and status before playing a protected WAV. The player uses native media time, releases replaced blob URLs and cancels pending requests on navigation. Studio retrieves passages from the selected indexed PDFs and validates the citation markers before synthesis. The cache separates selections, topics, voices and model versions. The database migration `47f62a7b52d9` keeps existing recording metadata nullable.
+
+| Headless browser | Live WAV playback | Reload and split view | Amy and Ryan | Blocked playback and retry |
+| --- | --- | --- | --- | --- |
+| Chrome 159.0.8154.110 | Pass | Pass | Pass | Pass |
+| Microsoft Edge 159.0.4402.72 | Pass | Pass | Pass | Pass |
+| Firefox 162.0.1 (Playwright) | Pass | Pass | Pass | Pass |
+
+Each browser played five authenticated WAVs. The regression exercise held the status response, canceled the first request, reused the pending or ready recording, checked 1×, 1.25× and 1.5×, paused, resumed and replayed. It reloaded the page, simulated blocked autoplay and checked that Resume reused the file. Switching the narrator produced a different recording and the selection survived reload. A workspace change during preparation did not restart playback.
+
+No browser speech calls occurred on the live Piper path. A simulated 403 hid the fallback. A simulated synthesis failure offered browser speech only after an authorized script was returned. The test used a simulated microphone to check interruption without recording a person. A separate mock-mode Chrome run checked Studio's demo label and browser speech call.
+
+### Evidence and limits
+
+| Check | Result |
+| --- | --- |
+| Backend suite | 61 passed, including cache concurrency, retries, access checks, missing files, HTTP byte ranges and source isolation |
+| Frontend suite | 53 passed, including request cancellation, metadata mismatches, authenticated downloads and native playback events |
+| TypeScript and Vite | Passed for the app. Live and mock bundles built with the existing chunk-size warning above 500 kB. |
+| API audit | 30 of 30 routes matched and seven live check groups passed, including the voice catalog |
+| POC-4, live Gemini | 3 of 3 grounded answers, 10 verified citations and zero fabricated mismatches |
+| POC-5 | Zero leaks in either direction and zero residual vectors after deletion |
+| POC-6, live Gemini | 4 of 4 unsupported questions declined |
+| Studio smoke test | A one-page TCP study PDF passed through extraction, embeddings, retrieval, live Gemini and local Piper. The script cited the selected document. Amy produced 35.827 s and Ryan 29.326 s at 22,050 Hz. |
+
+The browser fixture uses a fixed language model response, isolated SQLite data and real local Piper. The separate live smoke test checked the generation pipeline. Automated checks verify playback and non-silent output. They do not measure perceived naturalness, physical speaker output or dictation accuracy.
+
+### Repeat the browser check
+
+Install the frontend and backend dependencies, configure [Piper](../../README.md#audio-and-narration) and make port 18762 available. A second configured voice enables the switching assertions. Run the following from the repository root in PowerShell with Chrome and Edge installed.
+
+```powershell
+$tools = Join-Path $env:TEMP "campusdocs-browser-tools"
+npm.cmd install --prefix $tools playwright-core@1.66.1
+$env:NODE_PATH = Join-Path $tools "node_modules"
+node "$env:NODE_PATH\playwright-core\cli.js" install firefox
+foreach ($browser in "chrome", "msedge", "firefox") {
+    .\backend\.venv\Scripts\python.exe scripts\check_audio_browser.py $browser
+    if ($LASTEXITCODE -ne 0) { throw "Browser check failed for $browser" }
+}
+```
+
+The [Python fixture](../../scripts/check_audio_browser.py) builds a temporary live frontend and starts a loopback API. The [browser assertions](../../scripts/check_audio_browser.cjs) use Playwright. Neither test needs real account credentials.
+
+---
+
+## Historical browser speech baseline
+
+The following 2026-12-20 results describe the previous player. The Piper verification above supersedes them for live Audio Overviews.
 
 > **Date:** 2026-12-20  
 > **App Under Test:** `http://localhost:3000` (live FastAPI `http://127.0.0.1:8000/api/v1`)  
