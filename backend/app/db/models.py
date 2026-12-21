@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models matching Architecture.md §7.1 (all 8 tables)."""
+"""CampusDocs SQLAlchemy models for PostgreSQL and isolated SQLite tests."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -39,6 +41,10 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     department: Mapped[str | None] = mapped_column(String(255), nullable=True)
     semester: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    default_chat_settings_json: Mapped[dict[str, Any] | None] = mapped_column(JsonDictType)
+    daily_flashcard_goal: Mapped[int] = mapped_column(Integer, default=50, server_default="50")
+    oauth_provider: Mapped[str | None] = mapped_column(String(32))
+    oauth_subject: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -47,6 +53,28 @@ class User(Base):
     workspaces: Mapped[list[Workspace]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
     )
+
+
+class Space(Base):
+    """An owner's ordered group of pages. Membership does not confer access."""
+
+    __tablename__ = "spaces"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    icon: Mapped[str | None] = mapped_column(String(32))
+    is_open: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Break the cycle with Workspace.space_id when creating or dropping metadata.
+    home_workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_spaces_home_workspace", ondelete="SET NULL", use_alter=True),
+        index=True,
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
 
 class Workspace(Base):
@@ -69,6 +97,19 @@ class Workspace(Base):
     cover_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     use_custom_summary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     custom_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    space_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("spaces.id", ondelete="SET NULL"), index=True)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="SET NULL"), index=True
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    page_type: Mapped[str] = mapped_column(String(24), default="document", server_default="document")
+    visibility: Mapped[str] = mapped_column(String(16), default="private", server_default="private")
+    is_starred: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    properties_json: Mapped[dict[str, Any]] = mapped_column(JsonDictType, default=dict, server_default="{}")
+    last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -94,6 +135,13 @@ class Document(Base):
         Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
     )
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), default="pdf", server_default="pdf")
+    display_name: Mapped[str | None] = mapped_column(String(255))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    external_id: Mapped[str | None] = mapped_column(String(128))
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    scope_range_json: Mapped[dict[str, Any] | None] = mapped_column(JsonDictType)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JsonDictType, default=dict, server_default="{}")
     stored_path: Mapped[str] = mapped_column(Text, nullable=False)
     sha256_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -142,6 +190,10 @@ class Conversation(Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="New Study Conversation")
+    # A future composer preference. The existing RAG endpoint still uses sources only.
+    chat_mode: Mapped[str] = mapped_column(String(16), default="hybrid", server_default="hybrid")
+    model_name: Mapped[str | None] = mapped_column(String(64))
+    chat_settings_json: Mapped[dict[str, Any]] = mapped_column(JsonDictType, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -162,6 +214,11 @@ class Message(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     input_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="text")
+    chat_mode: Mapped[str] = mapped_column(String(16), default="sources", server_default="sources")
+    grounding_status: Mapped[str | None] = mapped_column(String(24))
+    web_citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, default=list, server_default="[]")
+    search_queries_json: Mapped[list[str]] = mapped_column(JsonDictType, default=list, server_default="[]")
+    mentioned_doc_ids_json: Mapped[list[str]] = mapped_column(JsonDictType, default=list, server_default="[]")
     content: Mapped[str] = mapped_column(Text, nullable=False)
     query_cache_key: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
@@ -194,6 +251,14 @@ class MediaArtifact(Base):
     voice_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     audio_source_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     audio_cache_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True, unique=True)
+    style: Mapped[str | None] = mapped_column(String(24))
+    length_preset: Mapped[str | None] = mapped_column(String(24))
+    host_mode: Mapped[str | None] = mapped_column(String(16))
+    secondary_voice_id: Mapped[str | None] = mapped_column(String(128))
+    language: Mapped[str | None] = mapped_column(String(16))
+    transcript_segments_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JsonDictType, default=list, server_default="[]"
+    )
     storyboard_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
     citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
     file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
