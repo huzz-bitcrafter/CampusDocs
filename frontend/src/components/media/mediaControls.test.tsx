@@ -1,7 +1,12 @@
+import { testOverviewPlayer } from '../../test/overviewPlayer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { MediaArtifact, Workspace } from '../../types/api';
 import { AudioOverviewPlayer } from './AudioOverviewPlayer';
+import { OverviewControls } from './OverviewControls';
+import { apiClient } from '../../api/client';
+import { mockAdapter } from '../../api/mockAdapter';
+import { trackId } from '../../hooks/useAudioOverviews';
 import * as ExplainerModule from './ExplainerVideoCard';
 import * as StudioDrawerModule from './StudioDrawer';
 import { NotebookStudioPanel } from '../notebook/NotebookStudioPanel';
@@ -51,6 +56,33 @@ const EXPLAINER_NO_SLIDES: MediaArtifact = {
 };
 
 describe('Media components crash & audio sync regression tests (TDD)', () => {
+  it('clearly labels a demo workspace overview and its browser voice', async () => {
+    const demo = await mockAdapter.generateWorkspaceOverview('ws_cn_cs302', 'slow start');
+    expect(demo.script_text).toContain('Demo audio overview');
+    expect(demo.script_text).toContain('slow start');
+    expect(demo.message_id).toBeNull();
+    const original = apiClient.isMockMode;
+    try {
+      apiClient.isMockMode = true;
+      const html = renderToStaticMarkup(
+        <OverviewControls player={testOverviewPlayer()} overview={demo} messageId={null} />
+      );
+      expect(html).toContain('Browser voice · Demo');
+      expect(html).not.toContain('Piper');
+    } finally {
+      apiClient.isMockMode = original;
+    }
+  });
+
+  it('does not offer a speech fallback for an unauthorized recording', () => {
+    const player = testOverviewPlayer();
+    player.job = { id: trackId('m'), error: 'Access denied' };
+    const html = renderToStaticMarkup(<OverviewControls player={player} messageId="m" />);
+    expect(html).toContain('Access denied');
+    expect(html).toContain('Retry audio');
+    expect(html).not.toContain('Use browser voice');
+  });
+
   it('ExplainerVideoCard does not crash when ready artifact has live MP4 but empty storyboard', () => {
     const html = renderToStaticMarkup(
       <ExplainerModule.ExplainerVideoCard
@@ -93,7 +125,6 @@ describe('Media components crash & audio sync regression tests (TDD)', () => {
   it('NotebookStudioPanel excludes audio_overview artifacts from Explainer Video cards', () => {
     const html = renderToStaticMarkup(
       <NotebookStudioPanel
-        workspace={SAMPLE_WORKSPACE}
         activeSourceCount={1}
         artifacts={[AUDIO_ARTIFACT]}
         notes={[]}
@@ -102,26 +133,7 @@ describe('Media components crash & audio sync regression tests (TDD)', () => {
         onAddQuickNote={vi.fn()}
         onDeleteNote={vi.fn()}
         onOpenExplainerStudio={vi.fn()}
-        audioPlayer={{
-          activeId: null,
-          isPlaying: false,
-          isPaused: false,
-          speed: 1,
-          progress: 0,
-          play: vi.fn(),
-          pause: vi.fn(),
-          resume: vi.fn(),
-          replay: vi.fn(),
-          stop: vi.fn(),
-          changeSpeed: vi.fn(),
-        }}
-        deepDiveAudio={{
-          status: 'idle',
-          script: '',
-          durationSec: 48,
-          customFocus: '',
-        }}
-        onGenerateDeepDive={vi.fn()}
+        audioPlayer={testOverviewPlayer()}
       />
     );
     expect(html).not.toContain('0 grounded slides');

@@ -67,7 +67,7 @@ Create a workspace for each course, upload your PDFs, and choose which files can
 | Organize a course | Keep conversations and up to 50 PDFs per workspace. Select individual sources before each question. |
 | Import notes | Extract text page by page from PDFs up to 25 MB each. Flag encrypted, empty or image-only files. |
 | Check an answer | Follow numbered citations such as `[1]` to a file and page. Select text to explain, summarize or extract key points. |
-| Study by ear | Dictate a question, listen to a reply or generate a downloadable Audio Overview. |
+| Study by ear | Dictate a question, listen to a reply or play a narrated overview of an answer or the selected PDFs. |
 | Review a topic | Build an MP4 from a cited storyboard, slides and local narration. |
 
 ## Quick start
@@ -139,18 +139,31 @@ With the API running, review [the seeder](scripts/seed_demo_workspaces.py) and r
 
 ## Audio and narration
 
-Browser speech handles dictation and in-app read-aloud. The backend uses **Piper** for generated WAV files and video narration. Changing Piper affects newly generated files. Browser playback can use a different voice.
+In live mode, choose **Audio Overview** on a grounded answer or open **Studio** to hear a summary of the selected PDFs. Enter an optional focus to narrow the summary. Studio validates citations before narration. If the PDFs lack evidence for your topic, try another focus or select more sources.
+
+Choose **Narration voice** to switch between installed Piper voices. This browser remembers the choice for each account and workspace. The player waits for the authenticated WAV, then offers pause, replay and three playback speeds. If your browser blocks playback, press **Resume**. A failed recording can be retried. When an authorized script is available, you can also choose **Use browser voice**.
+
+Demo narration and spoken replies use browser speech. Live Audio Overviews and video narration use **Piper**. The voice picker applies to Audio Overviews.
 
 1. Install the Piper executable and a matching voice model and JSON configuration.
 2. Set the following fields in the root `.env`. The sample uses `en_US-amy-medium`.
-3. Restart the API, check Piper availability in [health](http://127.0.0.1:8000/api/v1/health) and generate media from a new answer. A previous answer can return a cached file.
+3. Run the [database upgrade](#2-start-the-api), restart the API and check [health](http://127.0.0.1:8000/api/v1/health). Recordings are reused only for the same source, voice and model version.
 
 | Setting | Purpose |
 | --- | --- |
 | `TTS_PROVIDER` / `TTS_PIPER_VOICE` | `piper` and the voice name |
 | `PIPER_BIN_PATH` | Path to the Piper executable |
 | `PIPER_VOICE_MODEL_PATH` / `PIPER_VOICE_CONFIG_PATH` | Matching `.onnx` and `.onnx.json` files |
+| `PIPER_EXTRA_VOICES` | Optional JSON map of voice IDs to absolute model paths. Each ID must match its model filename without `.onnx`. Place the corresponding `.onnx.json` alongside it. |
 | `PIPER_SAMPLE_RATE_HZ` / `PIPER_TIMEOUT_SECONDS` | Sample rate and synthesis timeout, defaulting to `22050` and `60` |
+
+For example, after installing a second model locally, a Windows configuration can include the following line in the root `.env`.
+
+```dotenv
+PIPER_EXTRA_VOICES='{"en_US-ryan-medium":"C:/Tools/piper/en_US-ryan-medium.onnx"}'
+```
+
+Models are installed separately. Review each model card for your intended use. The [Ryan medium model card](https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/en/en_US/ryan/medium/MODEL_CARD) lists the RyanSpeech dataset under CC BY-NC-SA 4.0.
 
 ## Architecture
 
@@ -205,9 +218,9 @@ The badges summarize the [Phase 5 checkpoint](docs/poc/phase5_w7_w8_demo.md). Th
 | [Retrieval and isolation](docs/poc/poc3_poc5_report.md) | Top-five results spanned multiple PDFs on 2 of 3 test questions. No cross-workspace chunks in the isolation probe. |
 | [Citations and refusals](docs/poc/poc4_poc6_report.md) | 7 of 7 citations validated and all 4 out-of-scope questions declined. |
 | [Live study workflow](docs/poc/phase4_mvp_demo.md) | 9 of 9 steps passed, from registration through deletion. |
-| [Voice and Audio Overviews](docs/poc/poc7_voice_report.md) | Playback checked in Chrome and Edge. Firefox remains unverified. |
+| [Voice and Audio Overviews](docs/poc/poc7_voice_report.md) | Piper playback and voice changes passed in Chrome, Edge and Firefox. |
 | [Explainer videos](docs/poc/poc8_explainer_report.md) | Two playable MP4s from different courses, 90.65 s and 86.25 s. |
-| [Regression checks](docs/poc/phase5_w7_w8_demo.md) | 53 backend tests, 32 frontend tests and 28 API contract checks passed. |
+| [Regression checks](docs/poc/poc7_voice_report.md) | 61 backend tests, 53 frontend tests and 30 API contract checks passed. |
 
 Run from the repository root after setup. The live health test uses the configured database. The contract audit starts a temporary API on port 8018 if needed and updates local audit reports.
 

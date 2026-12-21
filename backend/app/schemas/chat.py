@@ -36,12 +36,30 @@ class CitationOut(BaseModel):
 
 class AudioOverviewPayloadOut(BaseModel):
     artifact_id: str
-    message_id: str
+    message_id: str | None
+    voice_id: str | None = None
+    voice_version: str | None = None
+    status: Literal["pending", "generating", "ready", "failed"]
     script_text: str
     duration_estimate_sec: int
     source_count: int
     cached: bool
     created_at: datetime
+
+
+class AudioVoiceOut(BaseModel):
+    id: str
+    label: str
+
+
+class AudioVoicesOut(BaseModel):
+    default_voice_id: str | None
+    voices: list[AudioVoiceOut]
+
+
+class WorkspaceAudioIn(BaseModel):
+    focus: str = Field(default="", max_length=500)
+    voice_id: str | None = Field(default=None, max_length=128)
 
 
 class MessageOut(BaseModel):

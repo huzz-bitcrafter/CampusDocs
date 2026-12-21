@@ -1,3 +1,4 @@
+import { testOverviewPlayer } from '../test/overviewPlayer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel } from '../components/chat/ChatPanel';
@@ -47,7 +48,6 @@ function renderChatPanel(options: {
       onClearConversation={() => {}}
       onCitationJump={() => {}}
       onRateMessage={() => {}}
-      onRequestAudioOverview={async () => {}}
       onCreateExplainerFromMessage={() => {}}
       onSelectAllSources={() => {}}
       isSubmitting={false}
@@ -55,19 +55,7 @@ function renderChatPanel(options: {
       interimTranscript=""
       voiceError={null}
       onToggleVoice={() => {}}
-      audioPlayer={{
-        activeId: null,
-        isPlaying: false,
-        isPaused: false,
-        speed: 1.0,
-        progress: 0,
-        play: () => {},
-        pause: () => {},
-        resume: () => {},
-        replay: () => {},
-        stop: () => {},
-        changeSpeed: () => {},
-      }}
+      audioPlayer={testOverviewPlayer()}
       rateLimitBanner={options.rateLimitBanner ?? null}
       onDismissRateLimit={() => {}}
       onCopySuccess={() => {}}

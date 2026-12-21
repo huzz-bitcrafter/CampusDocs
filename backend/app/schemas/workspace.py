@@ -77,6 +77,8 @@ class MediaArtifactOut(BaseModel):
     workspace_id: UUID
     message_id: UUID | None = None
     artifact_type: str
+    voice_id: str | None = None
+    voice_version: str | None = None
     topic: str
     status: str
     pipeline_step: str

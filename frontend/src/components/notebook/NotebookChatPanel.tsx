@@ -23,9 +23,9 @@ import type {
   Workspace,
 } from '../../types/api';
 import { parseCitationSegments, splitBoldMarkdownRuns } from '../../utils/ragLogic';
-import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
+import { trackId, type OverviewPlayer } from '../../hooks/useAudioOverviews';
 import { CitationChip } from '../chat/CitationChip';
-import { AudioOverviewPlayer } from '../media/AudioOverviewPlayer';
+import { OverviewControls } from '../media/OverviewControls';
 import { ErrorBanner } from '../common/ErrorBanner';
 import { WorkspaceHeroBanner } from '../workspaces/WorkspaceHeroBanner';
 
@@ -39,7 +39,6 @@ interface NotebookChatPanelProps {
   onClearConversation: () => void;
   onCitationJump: (citation: Citation) => void;
   onRateMessage: (messageId: string, rating: 'up' | 'down') => void;
-  onRequestAudioOverview: (messageId: string) => Promise<void>;
   onSaveToNote: (title: string, content: string, citations: Citation[]) => void;
   onTriggerStudioAudio: () => void;
   onOpenCustomize: () => void;
@@ -49,19 +48,7 @@ interface NotebookChatPanelProps {
   interimTranscript: string;
   voiceError: string | null;
   onToggleVoice: () => void;
-  audioPlayer: {
-    activeId: string | null;
-    isPlaying: boolean;
-    isPaused: boolean;
-    speed: PlaybackSpeed;
-    progress: number;
-    play: (id: string, text: string, durationSec?: number) => void;
-    pause: () => void;
-    resume: () => void;
-    replay: () => void;
-    stop: () => void;
-    changeSpeed: (speed: PlaybackSpeed) => void;
-  };
+  audioPlayer: OverviewPlayer;
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
   onCopySuccess: (msg: string) => void;
@@ -157,7 +144,6 @@ export function NotebookChatPanel({
   onClearConversation,
   onCitationJump,
   onRateMessage,
-  onRequestAudioOverview,
   onSaveToNote,
   onTriggerStudioAudio,
   onOpenCustomize,
@@ -175,7 +161,7 @@ export function NotebookChatPanel({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef(messages.length);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
+  const isPreparing = (id: string) => audioPlayer.job?.id === trackId(id) && !audioPlayer.job.error;
   const [overviewSaved, setOverviewSaved] = useState(false);
 
   const editorial = WORKSPACE_EDITORIAL[workspace.subject_code] ?? {
@@ -212,26 +198,7 @@ export function NotebookChatPanel({
     window.setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleAudioClick = async (msg: Message) => {
-    if (msg.audio_overview) {
-      if (audioPlayer.activeId === msg.id && audioPlayer.isPlaying) {
-        audioPlayer.pause();
-      } else {
-        audioPlayer.play(
-          msg.id,
-          msg.audio_overview.script_text,
-          msg.audio_overview.duration_estimate_sec
-        );
-      }
-      return;
-    }
-    setLoadingAudioId(msg.id);
-    try {
-      await onRequestAudioOverview(msg.id);
-    } finally {
-      setLoadingAudioId(null);
-    }
-  };
+  const handleAudioClick = (msg: Message) => audioPlayer.toggle(msg.id);
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -404,7 +371,7 @@ export function NotebookChatPanel({
                 }
 
                 const paragraphs = msg.content.split('\n\n').filter(Boolean);
-                const isAudioLoading = loadingAudioId === msg.id;
+                const isAudioLoading = isPreparing(msg.id);
 
                 return (
                   <div key={msg.id} className="space-y-2.5">
@@ -442,30 +409,7 @@ export function NotebookChatPanel({
                     </div>
 
                     {/* Inline Audio Overview Player when generated */}
-                    {msg.audio_overview && (
-                      <div className="max-w-[560px]">
-                        <AudioOverviewPlayer
-                          overview={msg.audio_overview}
-                          isCurrent={audioPlayer.activeId === msg.id}
-                          isPlaying={audioPlayer.isPlaying}
-                          isPaused={audioPlayer.isPaused}
-                          speed={audioPlayer.speed}
-                          progress={audioPlayer.progress}
-                          onPlay={() =>
-                            audioPlayer.play(
-                              msg.id,
-                              msg.audio_overview!.script_text,
-                              msg.audio_overview!.duration_estimate_sec
-                            )
-                          }
-                          onPause={audioPlayer.pause}
-                          onResume={audioPlayer.resume}
-                          onReplay={audioPlayer.replay}
-                          onStop={audioPlayer.stop}
-                          onChangeSpeed={audioPlayer.changeSpeed}
-                        />
-                      </div>
-                    )}
+                    <OverviewControls player={audioPlayer} messageId={msg.id} overview={msg.audio_overview} />
 
                     {/* Minimalist Action Strip */}
                     <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[var(--text-muted)]">

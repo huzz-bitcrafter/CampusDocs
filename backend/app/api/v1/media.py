@@ -6,7 +6,7 @@ import re
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -16,14 +16,19 @@ from app.core.errors import AppError
 from app.core.security import get_current_user_id, get_current_user_id_stream
 from app.db.models import Conversation, MediaArtifact, Message
 from app.db.session import get_db
-from app.schemas.chat import AudioOverviewPayloadOut
+from app.schemas.chat import AudioOverviewPayloadOut, AudioVoiceOut, AudioVoicesOut, WorkspaceAudioIn
 from app.schemas.workspace import ExplainerVideoCreateIn, MediaArtifactOut
 from app.services.audio_service import (
     PiperTtsService,
+    PiperVoice,
+    piper_voices,
+    select_voice,
+    prepare_recording,
     build_audio_overview_payload,
     prepare_audio_overview_artifact,
     process_audio_overview_synthesis,
 )
+from app.services.workspace_audio import WorkspaceAudioService, get_workspace_audio_service
 from app.services.embedding_service import EmbeddingService, get_embedding_service
 from app.services.llm_service import GeminiClient
 from app.services.vector_service import VectorService, get_active_document_ids, get_vector_service
@@ -75,6 +80,70 @@ def _safe_download_filename(art: MediaArtifact, ext: str) -> str:
     return f"{base}_{str(art.id)[:8]}.{ext.lstrip('.')}"
 
 
+@router.get("/audio-voices", response_model=AudioVoicesOut)
+def list_audio_voices(
+    wid: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AudioVoicesOut:
+    require_owned_workspace(wid, user_id, db)
+    voices = piper_voices(settings)
+    return AudioVoicesOut(
+        default_voice_id=next(iter(voices), None),
+        voices=[AudioVoiceOut(id=v.id, label=v.label) for v in voices.values()],
+    )
+
+
+def _queue_audio(
+    artifact: MediaArtifact,
+    cached: bool,
+    voice: PiperVoice,
+    background_tasks: BackgroundTasks,
+    settings: Settings,
+    tts_service: PiperTtsService,
+) -> AudioOverviewPayloadOut:
+    if not cached:
+        background_tasks.add_task(
+            process_audio_overview_synthesis,
+            artifact.id,
+            settings,
+            tts_service=tts_service.with_voice(voice),
+        )
+    return build_audio_overview_payload(artifact, cached=cached)
+
+
+@router.post("/audio-overview", response_model=AudioOverviewPayloadOut)
+def create_workspace_audio_overview(
+    wid: uuid.UUID,
+    payload: WorkspaceAudioIn,
+    background_tasks: BackgroundTasks,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    service: WorkspaceAudioService = Depends(get_workspace_audio_service),
+    tts_service: PiperTtsService = Depends(get_piper_tts_service),
+) -> AudioOverviewPayloadOut:
+    require_owned_workspace(wid, user_id, db)
+    voice = select_voice(settings, payload.voice_id)
+    focus = payload.focus.strip()
+
+    def selection() -> str:
+        return service.cache_key(db, user_id, wid, focus)
+
+    artifact, cached = prepare_recording(
+        db,
+        workspace_id=wid,
+        message_id=None,
+        topic=focus or "Workspace Audio Overview",
+        voice=voice,
+        source_key=selection(),
+        generate=lambda: service.generate(db, user_id, wid, focus),
+        check_selection=selection,
+    )
+    return _queue_audio(artifact, cached, voice, background_tasks, settings, tts_service)
+
+
 @router.post(
     "/messages/{mid}/audio-overview",
     response_model=AudioOverviewPayloadOut,
@@ -83,27 +152,23 @@ def create_message_audio_overview(
     wid: uuid.UUID,
     mid: uuid.UUID,
     background_tasks: BackgroundTasks,
+    voice_id: str | None = None,
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     llm_client: GeminiClient = Depends(get_audio_llm_client),
     tts_service: PiperTtsService = Depends(get_piper_tts_service),
 ) -> AudioOverviewPayloadOut:
+    voice = select_voice(settings, voice_id)
     artifact, cached = prepare_audio_overview_artifact(
         db,
         user_id=user_id,
         workspace_id=wid,
         message_id=mid,
         llm_client=llm_client,
+        voice=voice,
     )
-    if not cached:
-        background_tasks.add_task(
-            process_audio_overview_synthesis,
-            artifact.id,
-            settings,
-            tts_service=tts_service,
-        )
-    return build_audio_overview_payload(artifact, cached=cached)
+    return _queue_audio(artifact, cached, voice, background_tasks, settings, tts_service)
 
 
 @router.post(
@@ -184,7 +249,6 @@ def get_media_artifact(
 def download_media_artifact(
     wid: uuid.UUID,
     aid: uuid.UUID,
-    range_header: str | None = Header(default=None, alias="Range"),
     user_id: uuid.UUID = Depends(get_current_user_id_stream),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -206,46 +270,10 @@ def download_media_artifact(
     ext = art_path.suffix.lstrip(".").lower() or ("wav" if art.artifact_type == "audio_overview" else "mp4")
     media_type = "audio/wav" if ext == "wav" else "video/mp4"
     filename = _safe_download_filename(art, ext)
-    disposition = f'attachment; filename="{filename}"'
-    file_size = art_path.stat().st_size
-
-    if range_header and range_header.strip().lower().startswith("bytes=") and file_size > 0:
-        spec = range_header.strip()[6:].split(",", 1)[0].strip()
-        start_s, _, end_s = spec.partition("-")
-        try:
-            start = int(start_s) if start_s else 0
-            end = int(end_s) if end_s else file_size - 1
-        except ValueError:
-            start, end = 0, file_size - 1
-        start = max(0, start)
-        end = min(file_size - 1, end)
-        if start > end or start >= file_size:
-            return Response(
-                status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE,
-                headers={"Content-Range": f"bytes */{file_size}"},
-            )
-        length = (end - start) + 1
-        with art_path.open("rb") as fh:
-            fh.seek(start)
-            chunk = fh.read(length)
-        return Response(
-            content=chunk,
-            status_code=status.HTTP_206_PARTIAL_CONTENT,
-            media_type=media_type,
-            headers={
-                "Content-Range": f"bytes {start}-{end}/{file_size}",
-                "Accept-Ranges": "bytes",
-                "Content-Length": str(length),
-                "Content-Disposition": disposition,
-            },
-        )
-
+    # Let Starlette stream and validate byte ranges, including suffix requests.
     return FileResponse(
         path=art_path,
         media_type=media_type,
         filename=filename,
-        headers={
-            "Accept-Ranges": "bytes",
-            "Content-Disposition": disposition,
-        },
+        headers={"Cache-Control": "private, no-store"},
     )

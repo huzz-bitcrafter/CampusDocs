@@ -668,6 +668,22 @@ export const mockAdapter = {
     };
   },
 
+  async generateWorkspaceOverview(workspaceId: string, focus: string): Promise<AudioOverviewPayload> {
+    const sources = documents.filter(d => d.workspace_id === workspaceId && d.is_selected &&
+      (d.status === 'ready' || d.status === 'low_quality_warning'));
+    if (!sources.length) throw new Error('Select at least one indexed PDF.');
+    const names = sources.slice(0, 3).map(d => d.original_filename.replace(/\.pdf$/i, '').replace(/_/g, ' '));
+    return {
+      artifact_id: `demo_${Date.now()}`,
+      message_id: null,
+      script_text: `Demo audio overview. You selected ${sources.length} sources, including ${names.join(', ')}. ${focus ? 'Topic: ' + focus + '.' : ''} Connect to the live API to hear a summary of these documents.`,
+      duration_estimate_sec: 12,
+      source_count: sources.length,
+      cached: false,
+      created_at: new Date().toISOString(),
+    };
+  },
+
   async generateAudioOverview(
     workspaceId: string,
     messageId: string

@@ -17,7 +17,7 @@ import {
 import type { WorkspaceCustomization } from './types/workspace';
 import { countActiveSelectedSources } from './utils/ragLogic';
 import { useTheme } from './hooks/useTheme';
-import { useAudioPlayer } from './hooks/useAudioPlayer';
+import { useAudioOverviews } from './hooks/useAudioOverviews';
 import { useVoiceInput } from './hooks/useVoiceInput';
 import { useDocumentPolling } from './hooks/useDocumentPolling';
 import { DarkIconRail } from './components/layout/DarkIconRail';
@@ -35,7 +35,6 @@ import { NotebookStudioSection } from './components/notebook/NotebookStudioSecti
 
 export default function App() {
   const { theme, setTheme, toggleTheme } = useTheme();
-  const audioPlayer = useAudioPlayer();
 
   const [user, setUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
@@ -47,6 +46,13 @@ export default function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const selectedSources = documents
+    .filter(doc => doc.is_selected && (doc.status === 'ready' || doc.status === 'low_quality_warning'))
+    .map(doc => doc.id).sort().join(',');
+  const audioPlayer = useAudioOverviews(
+    user?.id, activeWorkspaceId, activeConversationId, selectedSources,
+    activeView === 'notebook' || activeView === 'workspace', setMessages
+  );
   const [mediaArtifacts, setMediaArtifacts] = useState<MediaArtifact[]>([]);
   const [quota, setQuota] = useState<QuotaSnapshot | null>(null);
 
@@ -78,6 +84,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const pendingRetryRef = useRef<{ question: string; mode: 'text' | 'voice' } | null>(null);
   const toggleQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const navigation = useRef(0);
 
   const addToast = useCallback(
     (message: string, tone: ToastItem['tone'] = 'success') => {
@@ -105,12 +112,19 @@ export default function App() {
 
   const loadWorkspaceData = useCallback(
     async (workspaceId: string) => {
+      const version = ++navigation.current;
+      setMessages([]);
+      setActiveConversationId(null);
+      setConversations([]);
+      setDocuments([]);
+      setMediaArtifacts([]);
       const [docs, convs, media] = await Promise.all([
         apiClient.getDocuments(workspaceId),
         apiClient.getConversations(workspaceId),
         apiClient.getMediaArtifacts(workspaceId),
       ]);
 
+      if (version !== navigation.current) return;
       setDocuments(docs);
       setConversations(convs);
       setMediaArtifacts(media);
@@ -126,9 +140,10 @@ export default function App() {
         const firstConv = convs[0];
         setActiveConversationId(firstConv.id);
         const msgs = await apiClient.getMessages(workspaceId, firstConv.id);
-        setMessages(msgs);
+        if (version === navigation.current) setMessages(msgs);
       } else {
         const created = await apiClient.createConversation(workspaceId, 'New Study Conversation');
+        if (version !== navigation.current) return;
         setConversations([created]);
         setActiveConversationId(created.id);
         setMessages([]);
@@ -192,6 +207,10 @@ export default function App() {
 
   const handleLogout = async () => {
     audioPlayer.stop();
+    navigation.current++;
+    setMessages([]);
+    setActiveWorkspaceId(null);
+    setActiveConversationId(null);
     await apiClient.logout();
     setUser(null);
     setStudioOpen(false);
@@ -296,17 +315,23 @@ export default function App() {
   // Conversations
   const handleSelectConversation = async (convId: string) => {
     if (!activeWorkspace) return;
+    audioPlayer.stop();
+    const version = ++navigation.current;
+    setMessages([]);
     setActiveConversationId(convId);
     const msgs = await apiClient.getMessages(activeWorkspace.id, convId);
-    setMessages(msgs);
+    if (version === navigation.current) setMessages(msgs);
   };
 
   const handleNewConversation = async () => {
     if (!activeWorkspace) return;
+    audioPlayer.stop();
+    const version = ++navigation.current;
     const created = await apiClient.createConversation(
       activeWorkspace.id,
       'New Study Conversation'
     );
+    if (version !== navigation.current) return;
     setConversations((prev) => [created, ...prev]);
     setActiveConversationId(created.id);
     setMessages([]);
@@ -322,9 +347,7 @@ export default function App() {
     setConversations(remaining);
     if (activeConversationId === convId) {
       if (remaining.length > 0) {
-        setActiveConversationId(remaining[0].id);
-        const msgs = await apiClient.getMessages(activeWorkspace.id, remaining[0].id);
-        setMessages(msgs);
+        await handleSelectConversation(remaining[0].id);
       } else {
         await handleNewConversation();
       }
@@ -413,6 +436,7 @@ export default function App() {
       if (!activeWorkspace || !activeConversationId) return;
       const cleaned = questionText.trim();
       if (!cleaned) return;
+      const version = navigation.current;
 
       setIsSubmitting(true);
       setComposerValue('');
@@ -424,13 +448,16 @@ export default function App() {
           input_mode: inputMode,
           selected_context: selectedContext,
         });
+        if (version !== navigation.current) return;
         setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
         const updatedConvs = await apiClient.getConversations(activeWorkspace.id);
+        if (version !== navigation.current) return;
         setConversations(updatedConvs);
         await refreshQuota();
 
         if (
           inputMode === 'voice' &&
+          version === navigation.current &&
           autoSpeakVoice &&
           !res.assistant_message.insufficient_evidence
         ) {
@@ -503,21 +530,6 @@ export default function App() {
     setActiveDocumentId(citation.document_id);
     setActivePageNumber(citation.page_number);
     setHighlightedCitation(citation);
-  };
-
-  // Per-answer Audio Overview
-  const handleRequestAudioOverview = async (messageId: string) => {
-    if (!activeWorkspace) return;
-    try {
-      const overview = await apiClient.generateAudioOverview(activeWorkspace.id, messageId);
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, audio_overview: overview } : m))
-      );
-      audioPlayer.play(messageId, overview.script_text, overview.duration_estimate_sec);
-      addToast('Audio Overview ready', 'success');
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Could not create Audio Overview', 'error');
-    }
   };
 
   const handleRateMessage = (messageId: string, rating: 'up' | 'down') => {
@@ -656,7 +668,6 @@ export default function App() {
           onClearConversation={handleNewConversation}
           onCitationJump={handleCitationJump}
           onRateMessage={handleRateMessage}
-          onRequestAudioOverview={handleRequestAudioOverview}
           onToggleSource={handleToggleSource}
           onBulkToggleSources={handleBulkSelect}
           onOpenDocumentInPdf={(docId) => {
@@ -721,7 +732,6 @@ export default function App() {
           }
           onCitationJump={handleCitationJump}
           onRateMessage={handleRateMessage}
-          onRequestAudioOverview={handleRequestAudioOverview}
           onCreateExplainerFromMessage={handleCreateExplainerFromMessage}
           isSubmitting={isSubmitting}
           voiceState={voice.voiceState}

@@ -189,6 +189,11 @@ class MediaArtifact(Base):
     artifact_type: Mapped[str] = mapped_column(String(32), nullable=False)
     topic: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     script_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Legacy WAVs and explainer videos have no recorded narrator identity.
+    voice_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    voice_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_source_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    audio_cache_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True, unique=True)
     storyboard_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
     citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list)
     file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
