@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -43,6 +44,7 @@ class Settings(BaseSettings):
     PIPER_BIN_PATH: str = ""
     PIPER_VOICE_MODEL_PATH: str = ""
     PIPER_VOICE_CONFIG_PATH: str = ""
+    PIPER_EXTRA_VOICES: dict[str, str] = Field(default_factory=dict)
     PIPER_SAMPLE_RATE_HZ: int = 22050
     PIPER_TIMEOUT_SECONDS: int = 60
 
@@ -60,6 +62,12 @@ class Settings(BaseSettings):
     MIN_SIMILARITY_THRESHOLD: float = 0.28
     MAX_CONTEXT_CHARS: int = 5000
     MAX_HISTORY_TURNS: int = 4
+
+    @field_validator("PIPER_EXTRA_VOICES", mode="before")
+    @classmethod
+    def parse_extra_voices(cls, value: object) -> object:
+        # CLI tools using dotenv_values pass raw JSON as a constructor argument.
+        return json.loads(value) if isinstance(value, str) else value
 
     @property
     def cors_origin_list(self) -> list[str]:

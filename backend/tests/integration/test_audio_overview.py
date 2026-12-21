@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Barrier
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -15,7 +19,8 @@ from app.core.security import create_access_token, hash_password
 from app.db.models import Conversation, MediaArtifact, Message, User, Workspace
 from app.db.session import get_db
 from app.main import create_app
-from app.services.audio_service import PiperTtsService
+from app.services.audio_service import PiperTtsService, prepare_recording, select_voice
+from app.services.workspace_audio import get_workspace_audio_service
 from app.services.llm_service import (
     GeminiClient,
     GeminiTransportResponse,
@@ -71,9 +76,14 @@ def test_audio_overview_lifecycle_caching_and_wav_synthesis(
     tmp_path: Path, test_settings: Settings, db_session: Session
 ) -> None:
     shim, model, _ = _make_stub_piper_binary(tmp_path / "piper", mode="ok")
-    cfg = test_settings.model_copy(
-        update={"PIPER_BIN_PATH": str(shim), "PIPER_VOICE_MODEL_PATH": str(model)}
-    )
+    second = model.with_name('en_US-ryan-medium.onnx')
+    second.write_bytes(b"second-model")
+    Path(f"{second}.json").write_text("{}", encoding="utf-8")
+    cfg = test_settings.model_copy(update={
+        "PIPER_BIN_PATH": str(shim),
+        "PIPER_VOICE_MODEL_PATH": str(model),
+        "PIPER_EXTRA_VOICES": {second.stem: str(second)},
+    })
     user, ws, msg = _setup_user_ws_msg(db_session, "audio_ok@campus.edu")
 
     gemini_calls: list[str] = []
@@ -99,12 +109,21 @@ def test_audio_overview_lifecycle_caching_and_wav_synthesis(
 
     headers = {"Authorization": f"Bearer {create_access_token(str(user.id), cfg)}"}
     with TestClient(app) as tc:
+        base = f"/api/v1/workspaces/{ws.id}"
+        endpoint = f"{base}/messages/{msg.id}/audio-overview"
+        voices = tc.get(f"{base}/audio-voices", headers=headers).json()
+        assert voices["default_voice_id"] == model.stem
+        assert [v["id"] for v in voices["voices"]] == [model.stem, second.stem]
+        assert str(tmp_path) not in str(voices)
+        assert tc.post(endpoint, params={"voice_id": str(second)}, headers=headers).status_code == 422
         r1 = tc.post(
             f"/api/v1/workspaces/{ws.id}/messages/{msg.id}/audio-overview",
             headers=headers,
         )
         assert r1.status_code == 200, r1.text
         b1 = r1.json()
+        assert b1["status"] == "pending"
+        assert b1["voice_id"] == model.stem
         assert b1["cached"] is False
         assert b1["message_id"] == str(msg.id)
         assert b1["source_count"] == 2
@@ -131,6 +150,39 @@ def test_audio_overview_lifecycle_caching_and_wav_synthesis(
         b2 = r2.json()
         assert b2["cached"] is True
         assert b2["artifact_id"] == b1["artifact_id"]
+        assert b2["status"] == "ready"
+        media = f"{base}/media/{art.id}"
+        assert tc.get(media, headers=headers).json()["voice_version"] == b1["voice_version"]
+        url = f"{media}/download"
+        assert tc.get(url).status_code == 401
+        assert tc.get(url, headers=headers).headers["content-type"] == "audio/wav"
+        part = tc.get(url, headers={**headers, "Range": "bytes=0-3"})
+        assert part.status_code == 206 and part.content == b"RIFF"
+        assert part.headers["cache-control"] == "private, no-store"
+        suffix = tc.get(url, headers={**headers, "Range": "bytes=-4"})
+        assert suffix.status_code == 206 and suffix.content == Path(art.file_path).read_bytes()[-4:]
+        assert tc.get(url, headers={**headers, "Range": "bytes=99999999-"}).status_code == 416
+
+        # Reusing the answer script across voices must still produce separate WAVs.
+        second_voice = {"voice_id": second.stem}
+        b3 = tc.post(endpoint, params=second_voice, headers=headers).json()
+        assert b3["voice_id"] == second.stem and b3["artifact_id"] != b1["artifact_id"]
+        assert b3["voice_version"] != b1["voice_version"]
+        second.write_bytes(b"replacement-model-with-new-weights")
+        b4 = tc.post(endpoint, params=second_voice, headers=headers).json()
+        assert b4["voice_version"] != b3["voice_version"]
+        assert b4["artifact_id"] != b3["artifact_id"]
+        history = f"{base}/conversations/{msg.conversation_id}/messages"
+        assert tc.get(history, headers=headers).json()[0]["audio_overview"]["artifact_id"] == b4["artifact_id"]
+
+        # A missing file cannot be restored as playable. Retry regenerates it.
+        gone = db_session.get(MediaArtifact, uuid.UUID(b4["artifact_id"]))
+        Path(gone.file_path).unlink()
+        assert tc.get(f"{base}/media/{gone.id}", headers=headers).json()["status"] == "failed"
+        assert tc.get(history, headers=headers).json()[0]["audio_overview"]["artifact_id"] == b3["artifact_id"]
+        b5 = tc.post(endpoint, params=second_voice, headers=headers).json()
+        assert b5["cached"] is False and b5["artifact_id"] != b4["artifact_id"]
+        assert tc.post(endpoint, headers=headers).json()["artifact_id"] == b1["artifact_id"]
         assert len(gemini_calls) == 1
 
 
@@ -197,3 +249,103 @@ def test_audio_overview_isolation_and_failure_path(
         assert art.status == "failed"
         assert art.file_path is None
         assert art.error_message is not None and "failed" in art.error_message.lower()
+        history = f"/api/v1/workspaces/{ws_a.id}/conversations/{msg_a.conversation_id}/messages"
+        assert tc.get(history, headers=owner_hdr).json()[0]["audio_overview"] is None
+        endpoint = f"/api/v1/workspaces/{ws_a.id}/messages/{msg_a.id}/audio-overview"
+        retry = tc.post(endpoint, headers=owner_hdr).json()
+        assert retry["artifact_id"] != str(art_id) and retry["cached"] is False
+
+
+def test_workspace_audio_cache_selection_stale_retry_and_authorization(
+    tmp_path: Path, test_settings: Settings, db_session: Session
+) -> None:
+    shim, model, _ = _make_stub_piper_binary(tmp_path / "piper")
+    cfg = test_settings.model_copy(
+        update={"PIPER_BIN_PATH": str(shim), "PIPER_VOICE_MODEL_PATH": str(model)}
+    )
+    owner, ws, msg = _setup_user_ws_msg(db_session, "studio@campus.edu")
+    outsider, _, _ = _setup_user_ws_msg(db_session, "outsider@campus.edu")
+    other_ws = Workspace(user_id=owner.id, name="Other", subject_code="OTHER")
+    db_session.add(other_ws)
+    db_session.commit()
+    owner_headers = {"Authorization": f"Bearer {create_access_token(str(owner.id), cfg)}"}
+    other_headers = {"Authorization": f"Bearer {create_access_token(str(outsider.id), cfg)}"}
+
+    class Studio:
+        selection = "a"
+        scripts = 0
+
+        def cache_key(self, db, user_id, workspace_id, focus):
+            assert user_id == owner.id and workspace_id == ws.id
+            return self.selection + focus
+
+        def generate(self, db, user_id, workspace_id, focus):
+            self.scripts += 1
+            if focus == "race":
+                self.selection = "changed"
+            return "A summary of the active documents.", msg.citations_json
+
+    studio = Studio()
+    app = create_app(settings_override=cfg)
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_workspace_audio_service] = lambda: studio
+    base = f"/api/v1/workspaces/{ws.id}"
+    endpoint = f"{base}/audio-overview"
+    body = {"focus": "TCP", "voice_id": model.stem}
+    with TestClient(app) as client:
+        assert client.get(f"{base}/audio-voices", headers=other_headers).status_code == 403
+        assert client.post(endpoint, json=body, headers=other_headers).status_code == 403
+        assert client.post(endpoint, json={}, headers={}).status_code == 401
+        result = client.post(endpoint, json=body, headers=owner_headers).json()
+        assert result["message_id"] is None and result["status"] == "pending"
+        aid = result["artifact_id"]
+        media = f"{base}/media/{aid}"
+        assert client.get(media, headers=owner_headers).json()["status"] == "ready"
+        assert client.get(f"{media}/download", headers=other_headers).status_code == 403
+        cross_ws = f"/api/v1/workspaces/{other_ws.id}/media/{aid}/download"
+        assert client.get(cross_ws, headers=owner_headers).status_code == 404
+
+        art = db_session.get(MediaArtifact, uuid.UUID(aid))
+        art.status = "generating"
+        db_session.commit()
+        active = client.post(endpoint, json=body, headers=owner_headers).json()
+        assert active["cached"] is True and active["status"] == "generating"
+        art.created_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        db_session.commit()
+        assert client.get(media, headers=owner_headers).json()["status"] == "failed"
+        fresh = client.post(endpoint, json=body, headers=owner_headers).json()
+        assert fresh["artifact_id"] != aid and studio.scripts == 1
+        studio.selection = "b"
+        changed = client.post(endpoint, json=body, headers=owner_headers).json()
+        assert changed["artifact_id"] != fresh["artifact_id"] and studio.scripts == 2
+        assert client.post(endpoint, json={"focus": "race"}, headers=owner_headers).status_code == 409
+
+
+def test_concurrent_recording_requests_share_pending_job(
+    tmp_path: Path, test_settings: Settings, db_session: Session
+) -> None:
+    shim, model, _ = _make_stub_piper_binary(tmp_path / "piper")
+    cfg = test_settings.model_copy(
+        update={"PIPER_BIN_PATH": str(shim), "PIPER_VOICE_MODEL_PATH": str(model)}
+    )
+    voice = select_voice(cfg, None)
+    _, workspace, message = _setup_user_ws_msg(db_session, "concurrent@campus.edu")
+    engine, wid, mid = db_session.get_bind(), workspace.id, message.id
+    generate = Mock(return_value=("An overview.", message.citations_json))
+    start = Barrier(2)
+
+    def request():
+        with Session(engine, expire_on_commit=False) as db:
+            start.wait(timeout=5)
+            artifact, reused = prepare_recording(
+                db, workspace_id=wid, message_id=mid, topic="TCP", voice=voice,
+                source_key="shared", generate=generate,
+            )
+            return artifact.id, reused
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(request) for _ in range(2)]
+        first, second = [future.result(timeout=10) for future in futures]
+    assert first[0] == second[0]
+    assert first[1] != second[1]
+    generate.assert_called_once()

@@ -26,6 +26,7 @@ from app.schemas.workspace import (
     WorkspaceOut,
     WorkspaceUpdate,
 )
+from app.services.audio_service import audio_unavailable_reason
 from app.services.storage_service import StorageService
 from app.services.vector_service import VectorService, get_vector_service
 
@@ -67,14 +68,17 @@ def require_owned_workspace(
 
 def media_artifact_to_out(a: MediaArtifact, settings: Settings) -> MediaArtifactOut:
     """Serialize a MediaArtifact ORM row into the frozen MediaArtifact API contract."""
-    is_ready = bool(a.file_path and a.status == "ready")
+    reason = audio_unavailable_reason(a)
+    is_ready = bool(a.file_path and a.status == "ready" and not reason)
     return MediaArtifactOut(
         id=a.id,
         workspace_id=a.workspace_id,
         message_id=a.message_id,
         artifact_type=a.artifact_type,
         topic=a.topic,
-        status=a.status,
+        voice_id=a.voice_id,
+        voice_version=a.voice_version,
+        status="failed" if reason else a.status,
         pipeline_step=a.pipeline_step,
         duration_seconds=a.duration_seconds,
         citations=a.citations_json or [],
@@ -84,7 +88,7 @@ def media_artifact_to_out(a: MediaArtifact, settings: Settings) -> MediaArtifact
             if is_ready
             else None
         ),
-        error_message=a.error_message,
+        error_message=reason or a.error_message,
         created_at=a.created_at,
     )
 

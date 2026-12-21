@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 import shutil
 import subprocess
+import threading
 import uuid
 import wave
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -25,6 +31,11 @@ from app.services.llm_service import GeminiClient
 logger = logging.getLogger("campusdocs.audio")
 
 MAX_PIPER_TIMEOUT_SECONDS = 120
+# Allow headroom beyond the worker's hard timeout before a retry may supersede it.
+JOB_EXPIRY = timedelta(seconds=MAX_PIPER_TIMEOUT_SECONDS + 60)
+# Bound memory even for many distinct requests. The DB also enforces one active
+# job per recording across processes.
+_source_locks = tuple(threading.Lock() for _ in range(64))
 
 AUDIO_SCRIPT_SYSTEM_INSTRUCTION = (
     "You are CampusDocs, an academic audio narrator. "
@@ -95,6 +106,72 @@ def is_piper_available(settings: Settings) -> bool:
     return bool(bin_path and model_path is not None)
 
 
+@lru_cache(maxsize=64)
+def _file_hash(path: Path, mtime_ns: int, size: int) -> str:
+    # The stat fields invalidate this process-local cache when a model is replaced.
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+@dataclass(frozen=True)
+class PiperVoice:
+    id: str
+    model: Path
+    config: Path
+
+    @property
+    def version(self) -> str:
+        hashes = []
+        for path in (self.model, self.config):
+            stat = path.stat()
+            hashes.append(_file_hash(path, stat.st_mtime_ns, stat.st_size))
+        return hashlib.sha256("".join(hashes).encode()).hexdigest()
+
+    @property
+    def label(self) -> str:
+        # Piper filenames use locale-speaker-quality, e.g. en_US-amy-medium.
+        locale, _, name = self.id.partition("-")
+        if not name:
+            return self.id
+        speaker = name.rsplit("-", 1)[0].replace("_", " ").title()
+        return f"{speaker} ({locale.replace('_', '-')})"
+
+
+def piper_voices(settings: Settings) -> dict[str, PiperVoice]:
+    """Installed server-approved models only. A client ID never becomes a path."""
+    binary, model, config = resolve_piper_paths(settings)
+    if not binary:
+        return {}
+    voices = {}
+    if model and config:
+        voices[model.stem] = PiperVoice(model.stem, model, config)
+    for voice_id, raw in settings.PIPER_EXTRA_VOICES.items():
+        model = Path(raw)
+        config = Path(f"{model}.json")
+        if (
+            voice_id not in voices
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", voice_id)
+            and model.is_absolute()
+            and model.suffix == ".onnx"
+            and model.stem == voice_id
+            and model.is_file()
+            and config.is_file()
+        ):
+            voices[voice_id] = PiperVoice(voice_id, model, config)
+    return voices
+
+
+def select_voice(settings: Settings, voice_id: str | None) -> PiperVoice:
+    voices = piper_voices(settings)
+    if voice_id is None and voices:
+        return next(iter(voices.values()))
+    if voice_id in voices:
+        return voices[voice_id]
+    if not voices:
+        raise AppError("MEDIA_GENERATION_FAILED", "No Piper voices are installed.", 503)
+    raise AppError("VALIDATION_ERROR", "The selected Piper voice is unavailable.", 422)
+
+
 def _inspect_wav(wav_path: Path) -> tuple[float, int]:
     """Validate WAV container and return (duration_seconds, sample_rate_hz)."""
     if not wav_path.is_file() or wav_path.stat().st_size <= 44:
@@ -128,6 +205,16 @@ class PiperTtsService:
     ) -> None:
         self.settings = settings
         self._runner = runner or subprocess.run
+
+    def with_voice(self, voice: PiperVoice) -> PiperTtsService:
+        # Requests must not mutate process-wide Settings or affect concurrent video jobs.
+        return PiperTtsService(
+            self.settings.model_copy(update={
+                "PIPER_VOICE_MODEL_PATH": str(voice.model),
+                "PIPER_VOICE_CONFIG_PATH": str(voice.config),
+            }),
+            runner=self._runner,
+        )
 
     def synthesize_wav(self, text: str, output_wav_path: Path) -> AudioSynthesisResult:
         cleaned = clean_narration_text(text)
@@ -222,7 +309,7 @@ def build_audio_overview_payload(
     *,
     cached: bool,
 ) -> AudioOverviewPayloadOut:
-    """Serialize a MediaArtifact(audio_overview) into the frozen AudioOverviewPayload contract."""
+    """The script can be available before the audio file exists."""
     citations = artifact.citations_json or []
     unique_files = {
         str(c.get("file_name"))
@@ -231,7 +318,10 @@ def build_audio_overview_payload(
     }
     return AudioOverviewPayloadOut(
         artifact_id=str(artifact.id),
-        message_id=str(artifact.message_id or ""),
+        message_id=str(artifact.message_id) if artifact.message_id else None,
+        voice_id=artifact.voice_id,
+        voice_version=artifact.voice_version,
+        status=artifact.status,
         script_text=artifact.script_text or "",
         duration_estimate_sec=int(artifact.duration_seconds or 0),
         source_count=len(unique_files) or 1,
@@ -287,6 +377,107 @@ def generate_audio_overview_script(
     return cleaned
 
 
+def audio_unavailable_reason(artifact: MediaArtifact) -> str | None:
+    """One definition for cache lookups, history restoration and status polling."""
+    if artifact.artifact_type != "audio_overview":
+        return None
+    if artifact.status == "ready":
+        if not artifact.file_path or not Path(artifact.file_path).is_file():
+            return "Recording missing. Generate the overview again."
+    elif artifact.status in ("pending", "generating"):
+        # SQLite returns naive UTC timestamps even for timezone-aware columns.
+        created = artifact.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - created > JOB_EXPIRY:
+            return "Recording timed out. Generate the overview again."
+    else:
+        return artifact.error_message or "Recording failed."
+    return None
+
+
+def _digest(*parts: Any) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def prepare_recording(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    message_id: uuid.UUID | None,
+    topic: str,
+    voice: PiperVoice,
+    source_key: str,
+    generate: Callable[[], tuple[str, list[dict[str, Any]]]],
+    check_selection: Callable[[], str] | None = None,
+) -> tuple[MediaArtifact, bool]:
+    """Share one grounded script across voices, but never share recordings across models."""
+    version = voice.version
+    cache_key = _digest(str(workspace_id), source_key, voice.id, version)
+    cache_query = select(MediaArtifact).where(
+        MediaArtifact.workspace_id == workspace_id,
+        MediaArtifact.message_id == message_id,
+        MediaArtifact.artifact_type == "audio_overview",
+        MediaArtifact.audio_cache_key == cache_key,
+    )
+    with _source_locks[hash(source_key) % len(_source_locks)]:
+        existing = db.scalar(cache_query.execution_options(populate_existing=True))
+        if existing:
+            reason = audio_unavailable_reason(existing)
+            if reason is None:
+                return existing, True
+            existing.status = "failed"
+            existing.error_message = reason
+            existing.audio_cache_key = None
+            db.flush()
+
+        prior = db.scalar(
+            select(MediaArtifact)
+            .where(
+                MediaArtifact.workspace_id == workspace_id,
+                MediaArtifact.message_id == message_id,
+                MediaArtifact.artifact_type == "audio_overview",
+                MediaArtifact.audio_source_key == source_key,
+                MediaArtifact.script_text.is_not(None),
+            )
+            .order_by(MediaArtifact.created_at.desc(), MediaArtifact.id.desc())
+            .limit(1)
+        )
+        if prior and prior.script_text:
+            script, citations = prior.script_text, prior.citations_json
+        else:
+            script, citations = generate()
+        if check_selection and check_selection() != source_key:
+            raise AppError("VALIDATION_ERROR", "Selected PDFs changed. Request a new overview.", 409)
+        artifact = MediaArtifact(
+            id=uuid.uuid4(),
+            workspace_id=workspace_id,
+            message_id=message_id,
+            artifact_type="audio_overview",
+            topic=topic[:255],
+            script_text=script,
+            citations_json=citations,
+            voice_id=voice.id,
+            voice_version=version,
+            audio_source_key=source_key,
+            audio_cache_key=cache_key,
+            duration_seconds=_estimate_spoken_seconds(script),
+            status="pending",
+            pipeline_step="narration",
+        )
+        db.add(artifact)
+        try:
+            db.commit()
+        except IntegrityError:
+            # A second API worker may have inserted this key while we generated prose.
+            db.rollback()
+            winner = db.scalar(cache_query)
+            if winner and not audio_unavailable_reason(winner):
+                return winner, True
+            raise
+        return artifact, False
+
+
 def prepare_audio_overview_artifact(
     db: Session,
     *,
@@ -294,6 +485,7 @@ def prepare_audio_overview_artifact(
     workspace_id: uuid.UUID,
     message_id: uuid.UUID,
     llm_client: GeminiClient,
+    voice: PiperVoice,
 ) -> tuple[MediaArtifact, bool]:
     """Verify isolation (404 otherwise), return cached artifact if present, or queue new pending row."""
     row = db.execute(
@@ -321,46 +513,20 @@ def prepare_audio_overview_artifact(
             status_code=400,
         )
 
-    existing = db.scalar(
-        select(MediaArtifact)
-        .where(
-            MediaArtifact.workspace_id == workspace_id,
-            MediaArtifact.message_id == msg.id,
-            MediaArtifact.artifact_type == "audio_overview",
-            MediaArtifact.status.in_(("ready", "pending", "generating")),
-        )
-        .order_by(MediaArtifact.created_at.desc())
-        .limit(1)
-    )
-    if existing is not None:
-        return existing, True
-
-    script_text = generate_audio_overview_script(
+    return prepare_recording(
         db,
-        user_id=user_id,
-        workspace_id=workspace_id,
-        message=msg,
-        llm_client=llm_client,
-    )
-    artifact = MediaArtifact(
-        id=uuid.uuid4(),
         workspace_id=workspace_id,
         message_id=msg.id,
-        artifact_type="audio_overview",
-        topic=(conv.title or "Audio Overview")[:255],
-        script_text=script_text,
-        storyboard_json=[],
-        citations_json=list(msg.citations_json or []),
-        file_path=None,
-        duration_seconds=_estimate_spoken_seconds(script_text),
-        status="pending",
-        pipeline_step="narration",
-        error_message=None,
+        topic=conv.title or "Audio Overview",
+        voice=voice,
+        source_key=_digest("answer-v1", str(msg.id), msg.content, msg.citations_json),
+        generate=lambda: (
+            generate_audio_overview_script(
+                db, user_id=user_id, workspace_id=workspace_id, message=msg, llm_client=llm_client
+            ),
+            list(msg.citations_json or []),
+        ),
     )
-    db.add(artifact)
-    db.commit()
-    db.refresh(artifact)
-    return artifact, False
 
 
 def process_audio_overview_synthesis(
@@ -375,7 +541,7 @@ def process_audio_overview_synthesis(
     db = SessionLocal()
     try:
         art = db.get(MediaArtifact, artifact_id)
-        if art is None:
+        if art is None or art.status != "pending":
             return
         art.status = "generating"
         art.pipeline_step = "narration"
@@ -394,14 +560,16 @@ def process_audio_overview_synthesis(
             synth = piper.synthesize_wav(art.script_text or "", target_wav)
         except AppError as exc:
             art.status = "failed"
+            art.audio_cache_key = None
             art.error_message = exc.message
             db.add(art)
             db.commit()
             return
-        except Exception as exc:
+        except Exception:
             logger.exception("Unexpected audio synthesis failure artifact_id=%s", artifact_id)
             art.status = "failed"
-            art.error_message = f"Audio synthesis failed: {exc}"
+            art.audio_cache_key = None
+            art.error_message = "Audio synthesis failed."
             db.add(art)
             db.commit()
             return

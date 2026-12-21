@@ -16,7 +16,6 @@ from app.core.security import get_current_user_id
 from app.db.models import Conversation, MediaArtifact, Message, Workspace
 from app.db.session import get_db
 from app.schemas.chat import (
-    AudioOverviewPayloadOut,
     CitationOut,
     ConversationCreate,
     ConversationOut,
@@ -24,6 +23,7 @@ from app.schemas.chat import (
     QueryRequestIn,
     QueryResponseOut,
 )
+from app.services.audio_service import audio_unavailable_reason, build_audio_overview_payload
 from app.services.embedding_service import EmbeddingService, get_embedding_service
 from app.services.rag_service import RagService
 from app.services.vector_service import VectorService, get_vector_service
@@ -77,17 +77,7 @@ def _message_to_out(
     audio_artifact: MediaArtifact | None = None,
 ) -> MessageOut:
     citations = [CitationOut(**c) for c in (msg.citations_json or [])]
-    audio_payload: AudioOverviewPayloadOut | None = None
-    if audio_artifact is not None and audio_artifact.script_text:
-        audio_payload = AudioOverviewPayloadOut(
-            artifact_id=str(audio_artifact.id),
-            message_id=str(msg.id),
-            script_text=audio_artifact.script_text,
-            duration_estimate_sec=audio_artifact.duration_seconds,
-            source_count=len({c.file_name for c in citations}) or 1,
-            cached=False,
-            created_at=audio_artifact.created_at,
-        )
+    audio_payload = build_audio_overview_payload(audio_artifact, cached=True) if audio_artifact else None
     return MessageOut(
         id=msg.id,
         conversation_id=msg.conversation_id,
@@ -172,9 +162,14 @@ def list_conversation_messages(
             MediaArtifact.workspace_id == wid,
             MediaArtifact.artifact_type == "audio_overview",
             MediaArtifact.message_id.in_(msg_ids),
-        )
+            MediaArtifact.status != "failed",
+        ).order_by(MediaArtifact.created_at.desc(), MediaArtifact.id.desc())
     ).all()
-    audio_by_msg = {a.message_id: a for a in audios if a.message_id is not None}
+    audio_by_msg: dict[uuid.UUID, MediaArtifact] = {}
+    for audio in audios:
+        if audio.message_id and audio.message_id not in audio_by_msg:
+            if audio.script_text and not audio_unavailable_reason(audio):
+                audio_by_msg[audio.message_id] = audio
     return [_message_to_out(m, audio_by_msg.get(m.id)) for m in msgs]
 
 

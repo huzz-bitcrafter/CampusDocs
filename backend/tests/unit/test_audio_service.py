@@ -75,6 +75,11 @@ def test_clean_narration_text_strips_citations_and_markdown() -> None:
     assert clean_narration_text(raw) == "TCP Slow Start grows cwnd exponentially. Summary"
 
 
+def test_extra_voice_config_from_dotenv_values() -> None:
+    settings = Settings(_env_file=None, PIPER_EXTRA_VOICES='{"amy":"/voices/amy.onnx"}')
+    assert settings.PIPER_EXTRA_VOICES == {"amy": "/voices/amy.onnx"}
+
+
 def test_piper_tts_synthesizes_valid_22050hz_wav_via_stub_binary(
     tmp_path: Path, test_settings: Settings
 ) -> None:
