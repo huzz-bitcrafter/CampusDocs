@@ -17,10 +17,10 @@ import { parseCitationSegments, splitBoldMarkdownRuns } from '../../utils/ragLog
 import { BrandLogo } from '../common/BrandLogo';
 import { EmptyState } from '../common/EmptyState';
 import { ErrorBanner } from '../common/ErrorBanner';
-import { AudioOverviewPlayer } from '../media/AudioOverviewPlayer';
+import { OverviewControls } from '../media/OverviewControls';
 import { CitationChip } from './CitationChip';
 import { ComposerBar } from './ComposerBar';
-import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
+import { trackId, type OverviewPlayer } from '../../hooks/useAudioOverviews';
 
 interface ChatPanelProps {
   workspace: Workspace;
@@ -32,7 +32,6 @@ interface ChatPanelProps {
   onClearConversation: () => void;
   onCitationJump: (citation: Citation) => void;
   onRateMessage: (messageId: string, rating: 'up' | 'down') => void;
-  onRequestAudioOverview: (messageId: string) => Promise<void>;
   onCreateExplainerFromMessage: (message: Message) => void;
   onSelectAllSources: () => void;
   isSubmitting: boolean;
@@ -40,19 +39,7 @@ interface ChatPanelProps {
   interimTranscript: string;
   voiceError: string | null;
   onToggleVoice: () => void;
-  audioPlayer: {
-    activeId: string | null;
-    isPlaying: boolean;
-    isPaused: boolean;
-    speed: PlaybackSpeed;
-    progress: number;
-    play: (id: string, text: string, durationSec?: number) => void;
-    pause: () => void;
-    resume: () => void;
-    replay: () => void;
-    stop: () => void;
-    changeSpeed: (speed: PlaybackSpeed) => void;
-  };
+  audioPlayer: OverviewPlayer;
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
   onCopySuccess: (msg: string) => void;
@@ -93,7 +80,6 @@ export function ChatPanel({
   onClearConversation,
   onCitationJump,
   onRateMessage,
-  onRequestAudioOverview,
   onCreateExplainerFromMessage,
   onSelectAllSources,
   isSubmitting,
@@ -108,7 +94,7 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
+  const isPreparing = (id: string) => audioPlayer.job?.id === trackId(id) && !audioPlayer.job.error;
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -125,26 +111,7 @@ export function ChatPanel({
     window.setTimeout(() => setCopiedId(null), 1600);
   };
 
-  const handleAudioClick = async (msg: Message) => {
-    if (msg.audio_overview) {
-      if (audioPlayer.activeId === msg.id && audioPlayer.isPlaying) {
-        audioPlayer.pause();
-      } else {
-        audioPlayer.play(
-          msg.id,
-          msg.audio_overview.script_text,
-          msg.audio_overview.duration_estimate_sec
-        );
-      }
-      return;
-    }
-    setLoadingAudioId(msg.id);
-    try {
-      await onRequestAudioOverview(msg.id);
-    } finally {
-      setLoadingAudioId(null);
-    }
-  };
+  const handleAudioClick = (msg: Message) => audioPlayer.toggle(msg.id);
 
   const starters =
     STARTER_PROMPTS_BY_CODE[workspace.subject_code] ?? [
@@ -345,28 +312,7 @@ export function ChatPanel({
                       )}
 
                       {/* Inline Audio Overview Mini-Player */}
-                      {msg.audio_overview && (
-                        <AudioOverviewPlayer
-                          overview={msg.audio_overview}
-                          isCurrent={audioPlayer.activeId === msg.id}
-                          isPlaying={audioPlayer.isPlaying}
-                          isPaused={audioPlayer.isPaused}
-                          progress={audioPlayer.progress}
-                          speed={audioPlayer.speed}
-                          onPlay={() =>
-                            audioPlayer.play(
-                              msg.id,
-                              msg.audio_overview!.script_text,
-                              msg.audio_overview!.duration_estimate_sec
-                            )
-                          }
-                          onPause={audioPlayer.pause}
-                          onResume={audioPlayer.resume}
-                          onReplay={audioPlayer.replay}
-                          onStop={audioPlayer.stop}
-                          onChangeSpeed={audioPlayer.changeSpeed}
-                        />
-                      )}
+                      <OverviewControls player={audioPlayer} messageId={msg.id} overview={msg.audio_overview} />
                     </div>
                   )}
 
@@ -431,11 +377,11 @@ export function ChatPanel({
                           <button
                             type="button"
                             onClick={() => handleAudioClick(msg)}
-                            disabled={loadingAudioId === msg.id}
+                            disabled={isPreparing(msg.id)}
                             aria-label="Generate or play Audio Overview"
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--accent-soft)] hover:text-[var(--accent-primary)] font-medium whitespace-nowrap shrink-0 transition-colors"
                           >
-                            {loadingAudioId === msg.id ? (
+                            {isPreparing(msg.id) ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
                               <Volume2 className="w-3.5 h-3.5" />

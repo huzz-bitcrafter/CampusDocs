@@ -4,21 +4,17 @@ import {
   BookOpen,
   FileText,
   HelpCircle,
-  Loader2,
   PanelRightClose,
   PanelRightOpen,
-  Pause,
-  Play,
-  RotateCcw,
   Sparkles,
-  Square,
   StickyNote,
   Trash2,
   Tv,
   X,
 } from 'lucide-react';
-import type { Citation, MediaArtifact, Workspace } from '../../types/api';
-import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
+import type { Citation, MediaArtifact } from '../../types/api';
+import { trackId, type OverviewPlayer } from '../../hooks/useAudioOverviews';
+import { OverviewControls, VoicePicker } from '../media/OverviewControls';
 
 export interface SavedStudyNote {
   id: string;
@@ -31,7 +27,6 @@ export interface SavedStudyNote {
 }
 
 interface NotebookStudioPanelProps {
-  workspace: Workspace;
   activeSourceCount: number;
   artifacts: MediaArtifact[];
   notes: SavedStudyNote[];
@@ -40,33 +35,11 @@ interface NotebookStudioPanelProps {
   onAddQuickNote: (kind: SavedStudyNote['kind']) => void;
   onDeleteNote: (noteId: string) => void;
   onOpenExplainerStudio: (prefillTopic?: string) => void;
-  audioPlayer: {
-    activeId: string | null;
-    isPlaying: boolean;
-    isPaused: boolean;
-    speed: PlaybackSpeed;
-    progress: number;
-    play: (id: string, text: string, durationSec?: number) => void;
-    pause: () => void;
-    resume: () => void;
-    replay: () => void;
-    stop: () => void;
-    changeSpeed: (speed: PlaybackSpeed) => void;
-  };
-  deepDiveAudio: {
-    status: 'idle' | 'generating' | 'ready';
-    script: string;
-    durationSec: number;
-    customFocus: string;
-  };
-  onGenerateDeepDive: (customFocus: string) => void;
+  audioPlayer: OverviewPlayer;
   className?: string;
 }
 
-const SPEEDS: PlaybackSpeed[] = [1, 1.25, 1.5];
-
 export function NotebookStudioPanel({
-  workspace,
   activeSourceCount,
   artifacts,
   notes,
@@ -76,44 +49,14 @@ export function NotebookStudioPanel({
   onDeleteNote,
   onOpenExplainerStudio,
   audioPlayer,
-  deepDiveAudio,
-  onGenerateDeepDive,
   className = '',
 }: NotebookStudioPanelProps) {
   const [calloutDismissed, setCalloutDismissed] = useState(false);
   const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
 
-  const deepDiveId = `deep_dive_${workspace.id}`;
-  const isDeepDiveActive = audioPlayer.activeId === deepDiveId;
-  const isDeepDivePlaying = isDeepDiveActive && audioPlayer.isPlaying;
-  const isDeepDivePaused = isDeepDiveActive && audioPlayer.isPaused;
-
-  const formatMmSs = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const elapsedSec = isDeepDiveActive
-    ? Math.round((audioPlayer.progress / 100) * deepDiveAudio.durationSec)
-    : 0;
-
-  const handleTogglePlayDeepDive = () => {
-    if (isDeepDivePlaying) {
-      audioPlayer.pause();
-    } else if (isDeepDivePaused) {
-      audioPlayer.resume();
-    } else {
-      audioPlayer.play(deepDiveId, deepDiveAudio.script, deepDiveAudio.durationSec);
-    }
-  };
-
   const handleAudioTileClick = () => {
-    if (deepDiveAudio.status === 'idle') {
-      onGenerateDeepDive('');
-    } else if (deepDiveAudio.status === 'ready') {
-      handleTogglePlayDeepDive();
-    }
+    if (collapsed) onToggleCollapse();
+    audioPlayer.toggle(null);
   };
 
   if (collapsed) {
@@ -135,6 +78,7 @@ export function NotebookStudioPanel({
         <button
           type="button"
           onClick={handleAudioTileClick}
+          disabled={activeSourceCount === 0}
           aria-label="Audio Overview"
           title="Audio Overview"
           className="w-8 h-8 rounded-lg bg-[var(--bg-tile)] text-[var(--accent-sky)] flex items-center justify-center hover:bg-[var(--bg-tile-hover)] transition-colors"
@@ -166,7 +110,8 @@ export function NotebookStudioPanel({
   }
 
   const hasOutputs =
-    deepDiveAudio.status !== 'idle' || artifacts.length > 0 || notes.length > 0;
+    audioPlayer.studio || audioPlayer.job?.id === trackId(null) ||
+    artifacts.some(artifact => artifact.artifact_type === 'explainer_video') || notes.length > 0;
 
   return (
     <aside
@@ -211,6 +156,18 @@ export function NotebookStudioPanel({
             </button>
           </div>
         )}
+
+        <div className="space-y-2">
+          <VoicePicker player={audioPlayer} />
+          <input
+            aria-label="Audio overview focus"
+            placeholder="Audio focus (optional)"
+            maxLength={500}
+            value={audioPlayer.focus}
+            onChange={event => audioPlayer.setFocus(event.target.value)}
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1.5 text-xs"
+          />
+        </div>
 
         {/* 2-Column Studio Action Tile Grid */}
         <div className="grid grid-cols-2 gap-2">
@@ -285,107 +242,7 @@ export function NotebookStudioPanel({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {/* Active / Generated Deep Dive Audio Overview */}
-              {deepDiveAudio.status === 'generating' && (
-                <div className="rounded-xl bg-[var(--bg-tile)] border border-[var(--border-hairline)] dark:border-transparent p-3 flex items-center gap-2.5 text-[12.5px] text-[var(--text-secondary)]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-sky)] shrink-0" />
-                  <span>Synthesizing Audio Overview…</span>
-                </div>
-              )}
-
-              {deepDiveAudio.status === 'ready' && (
-                <div className="rounded-xl bg-[var(--bg-tile)] border border-[var(--border-hairline)] dark:border-transparent p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AudioLines className="w-4 h-4 text-[var(--accent-sky)] shrink-0" />
-                      <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                        Audio Overview
-                      </span>
-                    </div>
-                    <span className="font-mono-code text-[10.5px] text-[var(--text-muted)] shrink-0">
-                      {formatMmSs(deepDiveAudio.durationSec)} · {activeSourceCount} sources
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleTogglePlayDeepDive}
-                      aria-label={isDeepDivePlaying ? 'Pause Audio Overview' : 'Play Audio Overview'}
-                      className="w-8 h-8 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white dark:bg-[#8AB4F8] dark:hover:bg-[#AECBFA] dark:text-[#0E0E10] flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      {isDeepDivePlaying ? (
-                        <Pause className="w-3.5 h-3.5" />
-                      ) : (
-                        <Play className="w-3.5 h-3.5 ml-0.5" />
-                      )}
-                    </button>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="h-1.5 rounded-full bg-[var(--border-subtle)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[var(--accent-sky)] transition-all duration-150"
-                          style={{
-                            width: `${isDeepDiveActive ? Math.max(4, audioPlayer.progress) : 0}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between mt-1 font-mono-code text-[10px] text-[var(--text-muted)]">
-                        <span>{formatMmSs(elapsedSec)}</span>
-                        <span>{formatMmSs(deepDiveAudio.durationSec)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1 pt-0.5">
-                    <div className="inline-flex items-center gap-1">
-                      {SPEEDS.map((spd) => (
-                        <button
-                          key={spd}
-                          type="button"
-                          onClick={() => audioPlayer.changeSpeed(spd)}
-                          className={`font-mono-code px-1.5 py-0.5 rounded text-[10.5px] font-medium transition-colors ${
-                            audioPlayer.speed === spd
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent-sky)]'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {spd.toFixed(spd === 1 ? 1 : 2).replace(/\.00$/, '.0')}x
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          isDeepDiveActive
-                            ? audioPlayer.replay()
-                            : audioPlayer.play(
-                                deepDiveId,
-                                deepDiveAudio.script,
-                                deepDiveAudio.durationSec
-                              )
-                        }
-                        aria-label="Replay Audio Overview"
-                        className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile-hover)]"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                      {isDeepDiveActive && (
-                        <button
-                          type="button"
-                          onClick={audioPlayer.stop}
-                          aria-label="Stop Audio Overview"
-                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-tile-hover)]"
-                        >
-                          <Square className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              <OverviewControls player={audioPlayer} messageId={null} overview={audioPlayer.studio} />
 
               {/* Generated Explainer Video Artifacts */}
               {artifacts

@@ -106,6 +106,8 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("getHealth", "GET", "/api/v1/health", "HealthStatus", False),
         ("getQuota", "GET", "/api/v1/usage/quota", "QuotaSnapshot", False),
         # Phase 5 media routes (now live)
+        ("getAudioVoices", "GET", "/api/v1/workspaces/{wid}/audio-voices", "AudioVoices", False),
+        ("generateWorkspaceOverview", "POST", "/api/v1/workspaces/{wid}/audio-overview", "AudioOverviewPayload", False),
         ("generateAudioOverview", "POST", "/api/v1/workspaces/{wid}/messages/{mid}/audio-overview", "AudioOverviewPayload", False),
         ("createExplainerVideo", "POST", "/api/v1/workspaces/{wid}/explainer-videos", "MediaArtifact", False),
         ("getMediaArtifact", "GET", "/api/v1/workspaces/{wid}/media/{aid}", "MediaArtifact", False),
@@ -194,6 +196,9 @@ def audit_openapi(openapi: dict[str, Any], ts_interfaces: dict[str, list[str]]) 
         "UploadRejection": "UploadRejectionOut",
         "UploadResponse": "UploadResponseOut",
         "MediaArtifact": "MediaArtifactOut",
+        "AudioOverviewPayload": "AudioOverviewPayloadOut",
+        "AudioVoice": "AudioVoiceOut",
+        "AudioVoices": "AudioVoicesOut",
     }
     schema_diff: dict[str, dict[str, list[str]]] = {}
     for ts_name, py_name in schema_pairs.items():
@@ -344,6 +349,12 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
         assert media_list.status_code == 200
         assert media_list.json() == []
         results["checks"]["workspace_customization_and_media"] = "PASS"
+        catalog = client.get(f"{api}/workspaces/{wid}/audio-voices", headers=headers)
+        assert catalog.status_code == 200
+        voices = catalog.json()["voices"]
+        assert all(set(v) == {"id", "label"} for v in voices)
+        assert catalog.json()["default_voice_id"] == (voices[0]["id"] if voices else None)
+        results["checks"]["audio_voices"] = "PASS"
 
         # 4. Upload mixed PDF + invalid + blank, poll until ready, check PageContent + ?access_token= file
         pdf_bytes = _make_pdf_bytes("TCP 3-way handshake SYN, SYN-ACK, ACK ensures reliable delivery in CS302.")

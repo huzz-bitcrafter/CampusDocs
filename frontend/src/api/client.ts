@@ -2,6 +2,7 @@ import {
   CampusDocsApiError,
   type AppErrorPayload,
   type AudioOverviewPayload,
+  type AudioVoices,
   type AuthResponse,
   type Conversation,
   type DocumentErrorCode,
@@ -91,7 +92,7 @@ function hydrateWorkspace(ws: Workspace): Workspace {
 }
 
 function hydrateMediaArtifact(artifact: MediaArtifact, token = getAuthToken()): MediaArtifact {
-  if (!artifact.download_url || USE_MOCK_API) return artifact;
+  if (!artifact.download_url || USE_MOCK_API || artifact.artifact_type === 'audio_overview') return artifact;
   const absolute = artifact.download_url.startsWith('/')
     ? `${API_ORIGIN}${artifact.download_url}`
     : artifact.download_url;
@@ -135,6 +136,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   try {
     res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   } catch {
+    init.signal?.throwIfAborted();
     throw new CampusDocsApiError(
       {
         code: 'NETWORK_ERROR',
@@ -445,16 +447,58 @@ export const apiClient = {
   },
 
   // Audio Overview & Explainer Videos (Phase 5 live endpoints)
+  async getAudioVoices(workspaceId: string, signal?: AbortSignal): Promise<AudioVoices> {
+    if (USE_MOCK_API) return { voices: [], default_voice_id: null };
+    return requestJson(`/workspaces/${workspaceId}/audio-voices`, { signal });
+  },
+
+  async generateWorkspaceOverview(
+    workspaceId: string,
+    focus: string,
+    voiceId?: string,
+    signal?: AbortSignal
+  ): Promise<AudioOverviewPayload> {
+    if (USE_MOCK_API) return mockAdapter.generateWorkspaceOverview(workspaceId, focus);
+    return requestJson(`/workspaces/${workspaceId}/audio-overview`, {
+      method: 'POST',
+      body: JSON.stringify({ focus, voice_id: voiceId }),
+      signal,
+    });
+  },
+
   async generateAudioOverview(
     workspaceId: string,
-    messageId: string
+    messageId: string,
+    voiceId?: string,
+    signal?: AbortSignal
   ): Promise<AudioOverviewPayload> {
+    const query = voiceId ? `?voice_id=${encodeURIComponent(voiceId)}` : '';
     return USE_MOCK_API
       ? mockAdapter.generateAudioOverview(workspaceId, messageId)
       : requestJson<AudioOverviewPayload>(
-          `/workspaces/${workspaceId}/messages/${messageId}/audio-overview`,
-          { method: 'POST' }
+          `/workspaces/${workspaceId}/messages/${messageId}/audio-overview${query}`,
+          { method: 'POST', signal }
         );
+  },
+
+  async fetchOverviewWav(workspaceId: string, artifactId: string, signal: AbortSignal): Promise<Blob> {
+    const token = getAuthToken();
+    if (!token) throw new CampusDocsApiError({code: 'AUTH_UNAUTHORIZED', message: 'Sign in again to play audio.'}, 401);
+    const res = await fetch(`${API_BASE_URL}/workspaces/${workspaceId}/media/${artifactId}/download`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal,
+    });
+    if (!res.ok) {
+      throw new CampusDocsApiError({
+        code: res.status === 401 ? 'AUTH_UNAUTHORIZED' : 'MEDIA_NOT_FOUND',
+        message: res.status === 401 ? 'Sign in again to play audio.' :
+          res.status === 403 ? 'You no longer have access to this recording.' : 'Recording unavailable. Try again.',
+      }, res.status);
+    }
+    const audio = await res.blob();
+    if (audio.type !== 'audio/wav' || audio.size <= 44) throw new Error('Invalid audio file. Try again.');
+    return audio;
   },
 
   async getMediaArtifacts(workspaceId: string): Promise<MediaArtifact[]> {
@@ -486,12 +530,12 @@ export const apiClient = {
     return hydrateMediaArtifact(artifact);
   },
 
-  async getMediaArtifact(workspaceId: string, artifactId: string): Promise<MediaArtifact> {
+  async getMediaArtifact(workspaceId: string, artifactId: string, signal?: AbortSignal): Promise<MediaArtifact> {
     if (USE_MOCK_API) {
       return mockAdapter.getMediaArtifact(workspaceId, artifactId);
     }
     const artifact = await requestJson<MediaArtifact>(
-      `/workspaces/${workspaceId}/media/${artifactId}`
+      `/workspaces/${workspaceId}/media/${artifactId}`, { signal }
     );
     return hydrateMediaArtifact(artifact);
   },

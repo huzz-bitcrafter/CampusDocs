@@ -1,3 +1,4 @@
+import { testOverviewPlayer } from '../../test/overviewPlayer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Message, User, Workspace } from '../../types/api';
@@ -64,7 +65,6 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
         onClearConversation={vi.fn()}
         onCitationJump={vi.fn()}
         onRateMessage={vi.fn()}
-        onRequestAudioOverview={vi.fn().mockResolvedValue(undefined)}
         onCreateExplainerFromMessage={vi.fn()}
         isSubmitting={false}
         onSelectAllSources={vi.fn()}
@@ -73,19 +73,7 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
         interimTranscript=""
         voiceError={null}
         onToggleVoice={vi.fn()}
-        audioPlayer={{
-          activeId: null,
-          isPlaying: false,
-          isPaused: false,
-          speed: 1,
-          progress: 0,
-          play: vi.fn(),
-          pause: vi.fn(),
-          resume: vi.fn(),
-          replay: vi.fn(),
-          stop: vi.fn(),
-          changeSpeed: vi.fn(),
-        }}
+        audioPlayer={testOverviewPlayer()}
         rateLimitBanner={null}
         onDismissRateLimit={vi.fn()}
       />
@@ -107,7 +95,6 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
         onClearConversation={vi.fn()}
         onCitationJump={vi.fn()}
         onRateMessage={vi.fn()}
-        onRequestAudioOverview={vi.fn().mockResolvedValue(undefined)}
         onSaveToNote={vi.fn()}
         onTriggerStudioAudio={vi.fn()}
         onOpenCustomize={vi.fn()}
@@ -118,19 +105,7 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
         interimTranscript=""
         voiceError={null}
         onToggleVoice={vi.fn()}
-        audioPlayer={{
-          activeId: null,
-          isPlaying: false,
-          isPaused: false,
-          speed: 1,
-          progress: 0,
-          play: vi.fn(),
-          pause: vi.fn(),
-          resume: vi.fn(),
-          replay: vi.fn(),
-          stop: vi.fn(),
-          changeSpeed: vi.fn(),
-        }}
+        audioPlayer={testOverviewPlayer()}
         rateLimitBanner={null}
         onDismissRateLimit={vi.fn()}
       />

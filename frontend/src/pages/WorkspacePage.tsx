@@ -14,7 +14,7 @@ import { ConversationSidebar } from '../components/layout/ConversationSidebar';
 import { TopHeaderBar } from '../components/layout/TopHeaderBar';
 import { PdfViewerPane } from '../components/viewer/PdfViewerPane';
 import { ChatPanel } from '../components/chat/ChatPanel';
-import type { PlaybackSpeed } from '../hooks/useAudioPlayer';
+import type { OverviewPlayer } from '../hooks/useAudioOverviews';
 
 interface WorkspacePageProps {
   workspaces: Workspace[];
@@ -42,26 +42,13 @@ interface WorkspacePageProps {
   onSubmitQuery: (overrideQuestion?: string, selectedCtx?: QuerySelectedContext) => void;
   onCitationJump: (citation: Citation) => void;
   onRateMessage: (messageId: string, rating: 'up' | 'down') => void;
-  onRequestAudioOverview: (messageId: string) => Promise<void>;
   onCreateExplainerFromMessage: (message: Message) => void;
   isSubmitting: boolean;
   voiceState: VoiceState;
   interimTranscript: string;
   voiceError: string | null;
   onToggleVoice: () => void;
-  audioPlayer: {
-    activeId: string | null;
-    isPlaying: boolean;
-    isPaused: boolean;
-    speed: PlaybackSpeed;
-    progress: number;
-    play: (id: string, text: string, durationSec?: number) => void;
-    pause: () => void;
-    resume: () => void;
-    replay: () => void;
-    stop: () => void;
-    changeSpeed: (speed: PlaybackSpeed) => void;
-  };
+  audioPlayer: OverviewPlayer;
   quota: QuotaSnapshot | null;
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
@@ -99,7 +86,6 @@ export function WorkspacePage({
   onSubmitQuery,
   onCitationJump,
   onRateMessage,
-  onRequestAudioOverview,
   onCreateExplainerFromMessage,
   isSubmitting,
   voiceState,
@@ -297,7 +283,6 @@ export function WorkspacePage({
               onClearConversation={onNewConversation}
               onCitationJump={handleCitationJumpMobileSafe}
               onRateMessage={onRateMessage}
-              onRequestAudioOverview={onRequestAudioOverview}
               onCreateExplainerFromMessage={onCreateExplainerFromMessage}
               onSelectAllSources={() => onBulkToggleSources(true)}
               isSubmitting={isSubmitting}
@@ -366,7 +351,6 @@ export function WorkspacePage({
               onClearConversation={onNewConversation}
               onCitationJump={handleCitationJumpMobileSafe}
               onRateMessage={onRateMessage}
-              onRequestAudioOverview={onRequestAudioOverview}
               onCreateExplainerFromMessage={onCreateExplainerFromMessage}
               onSelectAllSources={() => onBulkToggleSources(true)}
               isSubmitting={isSubmitting}

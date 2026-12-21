@@ -152,9 +152,22 @@ export interface QueryResponse {
   cached: boolean;
 }
 
+export interface AudioVoice {
+  id: string;
+  label: string;
+}
+
+export interface AudioVoices {
+  voices: AudioVoice[];
+  default_voice_id: string | null;
+}
+
 export interface AudioOverviewPayload {
   artifact_id: string;
-  message_id: string;
+  message_id: string | null;
+  voice_id?: string | null;
+  voice_version?: string | null;
+  status?: MediaArtifactStatus;
   script_text: string;
   duration_estimate_sec: number;
   source_count: number;
@@ -179,6 +192,8 @@ export interface StoryboardSlide {
 
 export interface MediaArtifact {
   id: string;
+  voice_id?: string | null;
+  voice_version?: string | null;
   workspace_id: string;
   message_id: string | null;
   artifact_type: 'audio_overview' | 'explainer_video';
@@ -229,6 +244,9 @@ export interface AppErrorDetail {
     | 'GEMINI_RATE_LIMITED'
     | 'GEMINI_UPSTREAM_ERROR'
     | 'VIDEO_FFMPEG_FAILED'
+    | 'MEDIA_NOT_FOUND'
+    | 'MEDIA_GENERATION_FAILED'
+    | 'INSUFFICIENT_EVIDENCE'
     | 'NETWORK_ERROR';
   message: string;
   details?: Record<string, unknown>;

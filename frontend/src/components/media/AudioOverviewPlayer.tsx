@@ -1,11 +1,12 @@
 import { Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
-import { apiClient } from '../../api/client';
 import type { AudioOverviewPayload } from '../../types/api';
 import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
 import { formatDuration } from '../../utils/ragLogic';
 
 interface AudioOverviewPlayerProps {
   overview: AudioOverviewPayload;
+  engineLabel?: string;
+  changedVoice?: boolean;
   isCurrent: boolean;
   isPlaying: boolean;
   isPaused: boolean;
@@ -23,6 +24,8 @@ const SPEEDS: PlaybackSpeed[] = [1.0, 1.25, 1.5];
 
 export function AudioOverviewPlayer({
   overview,
+  engineLabel = 'Piper',
+  changedVoice,
   isCurrent,
   isPlaying,
   isPaused,
@@ -40,7 +43,7 @@ export function AudioOverviewPlayer({
 
   return (
     <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
@@ -61,9 +64,9 @@ export function AudioOverviewPlayer({
               Audio Overview
             </div>
             <div className="text-[11px] text-[var(--text-muted)] font-mono-code">
-              {formatDuration(overview.duration_estimate_sec)} · {overview.source_count}{' '}
+              {!changedVoice && formatDuration(overview.duration_estimate_sec) + ' · '}{overview.source_count}{' '}
               {overview.source_count === 1 ? 'source' : 'sources'}
-              {overview.cached ? ' · cached' : ''}
+              {overview.cached && !changedVoice ? ' · cached' : ''}
             </div>
           </div>
         </div>
@@ -81,7 +84,7 @@ export function AudioOverviewPlayer({
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {s.toFixed(s === 1 ? 1 : 2).replace(/\.00$/, '.0')}x
+              {s === 1 ? '1.0' : s}x
             </button>
           ))}
         </div>
@@ -99,7 +102,7 @@ export function AudioOverviewPlayer({
       </div>
 
       {/* Controls */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           {activePlaying ? (
             <button
@@ -148,13 +151,10 @@ export function AudioOverviewPlayer({
         </div>
 
         <span className="text-[11px] text-[var(--text-muted)]">
-          {activePlaying
-            ? 'Speaking…'
-            : activePaused
-              ? 'Paused'
-              : apiClient.isMockMode
-                ? 'Browser TTS'
-                : 'Audio Ready'}
+          {engineLabel}
+          {activePlaying ? ' · Playing'
+            : activePaused ? (progress === 0 ? ' · Ready · Press Resume' : ' · Paused')
+              : changedVoice ? ' · Play with new voice' : ''}
         </span>
       </div>
     </div>

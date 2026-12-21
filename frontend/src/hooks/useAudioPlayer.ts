@@ -4,11 +4,25 @@ export type PlaybackSpeed = 1.0 | 1.25 | 1.5;
 
 export interface AudioPlayerSnapshot {
   activeId: string | null;
+  engine: 'browser' | 'piper' | null;
+  durationSec: number;
+  playbackError: string | null;
   isPlaying: boolean;
   isPaused: boolean;
   speed: PlaybackSpeed;
   progress: number;
 }
+
+const idle: AudioPlayerSnapshot = {
+  activeId: null,
+  engine: null,
+  durationSec: 0,
+  playbackError: null,
+  isPlaying: false,
+  isPaused: false,
+  speed: 1,
+  progress: 0,
+};
 
 export interface SpeechChunkHandlers {
   onEnd: () => void;
@@ -75,25 +89,15 @@ export function splitSpeechChunks(text: string, maxLen = 180): string[] {
   return chunks.length > 0 ? chunks : [cleaned];
 }
 
-/**
- * Deterministic speech playback controller with sequence-token guards against
- * stale cancel/onerror races, post-cancel flush yield, chunk progression,
- * and persistent lastTrack state so Replay works after Stop.
- */
+/** One playback owner across browser speech and authenticated Piper recordings. */
 export class AudioPlaybackController {
   private readonly opts: AudioPlaybackControllerOptions;
-  private state: AudioPlayerSnapshot = {
-    activeId: null,
-    isPlaying: false,
-    isPaused: false,
-    speed: 1.0,
-    progress: 0,
-  };
+  private state = idle;
+  private wav: { audio: HTMLAudioElement; url: string } | null = null;
   private seq = 0;
   private lastTrack: { id: string; text: string; durationSec: number } | null = null;
   private chunks: string[] = [];
   private chunkIdx = 0;
-  private durationSec = 45;
   private elapsedSec = 0;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private speakDelayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -123,7 +127,7 @@ export class AudioPlaybackController {
     if (this.progressTimer !== null) {
       clearInterval(this.progressTimer);
     }
-    const totalSec = Math.max(8, this.durationSec);
+    const totalSec = Math.max(8, this.state.durationSec);
     this.progressTimer = setInterval(() => {
       this.elapsedSec += 0.25 * rate;
       const chunkFloor =
@@ -198,29 +202,112 @@ export class AudioPlaybackController {
     }, delayMs);
   }
 
-  play(id: string, text: string, durationSec = 45, overrideSpeed?: PlaybackSpeed, startChunkIdx = 0) {
-    const rate = overrideSpeed ?? this.state.speed;
-    const mySeq = ++this.seq;
+  private releaseWav() {
+    if (!this.wav) return;
+    const { audio, url } = this.wav;
+    this.wav = null;
+    audio.ontimeupdate = audio.ondurationchange = audio.onplaying = null;
+    audio.onpause = audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    URL.revokeObjectURL(url);
+  }
+
+  private cancelCurrent() {
+    this.seq += 1;
     this.clearTimers();
     this.needsRestartOnResume = false;
-    this.opts.pauseDomMedia?.();
-
-    const wasActive = Boolean(this.opts.isSpeakingOrPending?.());
+    this.releaseWav();
     try {
       this.opts.cancelSpeech();
     } catch {
       // Ignore
     }
+  }
 
+  private failWav() {
+    this.seq += 1;
+    this.releaseWav();
+    this.emit({
+      isPlaying: false,
+      isPaused: false,
+      playbackError: 'Could not play this recording. Please retry.',
+    });
+  }
+
+  private async startWav(audio: HTMLAudioElement) {
+    const attempt = ++this.seq;
+    this.opts.pauseDomMedia?.();
+    try {
+      await audio.play();
+    } catch (error) {
+      // A rejected play() can arrive after Stop, Pause or switching to another track.
+      if (attempt !== this.seq || this.wav?.audio !== audio) return;
+      if (error instanceof Error && error.name === 'NotAllowedError') {
+        // Keep the loaded file so the next gesture can start it synchronously.
+        this.emit({ isPlaying: false, isPaused: true });
+      } else {
+        this.failWav();
+      }
+    }
+  }
+
+  playWav(id: string, blob: Blob) {
+    this.cancelCurrent();
+    this.lastTrack = null;
+    this.emit({ ...idle, activeId: id, engine: 'piper', speed: this.state.speed });
+    try {
+      // Only the current track owns a URL. A stopped WAV must be authorized again.
+      const audio = new Audio();
+      const url = URL.createObjectURL(blob);
+      this.wav = { audio, url };
+      const current = () => this.wav?.audio === audio;
+      audio.ondurationchange = audio.ontimeupdate = () => {
+        if (!current() || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        this.emit({
+          durationSec: audio.duration,
+          progress: Math.min(100, (audio.currentTime / audio.duration) * 100),
+        });
+      };
+      audio.onplaying = () => {
+        if (current() && !audio.paused) this.emit({ isPlaying: true, isPaused: false });
+      };
+      audio.onpause = () => {
+        if (current() && audio.paused && !audio.ended) this.emit({ isPlaying: false, isPaused: true });
+      };
+      audio.onended = () => {
+        if (current() && audio.ended) this.finishPlayback(this.seq);
+      };
+      audio.onerror = () => {
+        if (current()) this.failWav();
+      };
+      audio.defaultPlaybackRate = this.state.speed;
+      audio.src = url;
+      audio.playbackRate = this.state.speed;
+      void this.startWav(audio);
+    } catch {
+      this.failWav();
+    }
+  }
+
+  play(id: string, text: string, durationSec = 45, overrideSpeed?: PlaybackSpeed, startChunkIdx = 0) {
+    const rate = overrideSpeed ?? this.state.speed;
+    const wasActive = Boolean(this.opts.isSpeakingOrPending?.());
+    this.cancelCurrent();
+    const mySeq = this.seq;
+    this.opts.pauseDomMedia?.();
     this.lastTrack = { id, text, durationSec };
     this.chunks = splitSpeechChunks(text);
-    this.durationSec = durationSec;
     this.chunkIdx = Math.min(Math.max(0, startChunkIdx), Math.max(0, this.chunks.length - 1));
     this.elapsedSec =
       this.chunks.length > 0 ? (this.chunkIdx / this.chunks.length) * Math.max(8, durationSec) : 0;
 
     this.emit({
       activeId: id,
+      engine: 'browser',
+      playbackError: null,
+      durationSec,
       isPlaying: true,
       isPaused: false,
       speed: rate,
@@ -236,6 +323,12 @@ export class AudioPlaybackController {
 
   pause() {
     if (!this.state.activeId || !this.state.isPlaying) return;
+    if (this.wav) {
+      this.seq += 1;
+      this.wav.audio.pause();
+      this.emit({ isPlaying: false, isPaused: true });
+      return;
+    }
     if (this.progressTimer !== null) {
       clearInterval(this.progressTimer);
       this.progressTimer = null;
@@ -256,6 +349,10 @@ export class AudioPlaybackController {
 
   resume() {
     if (!this.state.activeId || !this.state.isPaused) return;
+    if (this.wav) {
+      void this.startWav(this.wav.audio);
+      return;
+    }
     if (this.needsRestartOnResume && this.lastTrack) {
       this.play(
         this.lastTrack.id,
@@ -276,35 +373,28 @@ export class AudioPlaybackController {
   }
 
   stop() {
-    this.seq += 1;
-    this.clearTimers();
-    this.needsRestartOnResume = false;
-    try {
-      this.opts.cancelSpeech();
-    } catch {
-      // Ignore
-    }
+    this.cancelCurrent();
     this.elapsedSec = 0;
     this.chunkIdx = 0;
-    this.emit({
-      activeId: null,
-      isPlaying: false,
-      isPaused: false,
-      progress: 0,
-    });
+    this.emit({ ...idle, speed: this.state.speed });
   }
 
   replay() {
-    if (this.state.activeId && this.lastTrack && this.lastTrack.id === this.state.activeId) {
-      this.play(this.lastTrack.id, this.lastTrack.text, this.lastTrack.durationSec, this.state.speed, 0);
-      return;
-    }
-    if (this.lastTrack) {
+    if (this.wav) {
+      this.wav.audio.currentTime = 0;
+      this.emit({ progress: 0 });
+      void this.startWav(this.wav.audio);
+    } else if (this.lastTrack) {
       this.play(this.lastTrack.id, this.lastTrack.text, this.lastTrack.durationSec, this.state.speed, 0);
     }
   }
 
   changeSpeed(nextSpeed: PlaybackSpeed) {
+    if (this.wav) {
+      this.wav.audio.playbackRate = nextSpeed;
+      this.emit({ speed: nextSpeed });
+      return;
+    }
     if (this.state.activeId && this.state.isPlaying && this.lastTrack) {
       this.play(
         this.lastTrack.id,
@@ -329,13 +419,8 @@ export class AudioPlaybackController {
   }
 
   destroy() {
-    this.seq += 1;
-    this.clearTimers();
-    try {
-      this.opts.cancelSpeech();
-    } catch {
-      // Ignore
-    }
+    this.cancelCurrent();
+    this.lastTrack = null;
   }
 }
 
@@ -353,13 +438,7 @@ function pauseActiveDomMedia() {
 
 export function useAudioPlayer() {
   const isTtsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
-  const [snapshot, setSnapshot] = useState<AudioPlayerSnapshot>({
-    activeId: null,
-    isPlaying: false,
-    isPaused: false,
-    speed: 1.0,
-    progress: 0,
-  });
+  const [snapshot, setSnapshot] = useState<AudioPlayerSnapshot>(idle);
 
   const controllerRef = useRef<AudioPlaybackController | null>(null);
   if (controllerRef.current === null) {
@@ -409,6 +488,10 @@ export function useAudioPlayer() {
     controllerRef.current?.pause();
   }, []);
 
+  const playWav = useCallback((id: string, blob: Blob) => {
+    controllerRef.current?.playWav(id, blob);
+  }, []);
+
   const resume = useCallback(() => {
     controllerRef.current?.resume();
   }, []);
@@ -434,12 +517,9 @@ export function useAudioPlayer() {
 
   return {
     isTtsSupported,
-    activeId: snapshot.activeId,
-    isPlaying: snapshot.isPlaying,
-    isPaused: snapshot.isPaused,
-    speed: snapshot.speed,
-    progress: snapshot.progress,
+    ...snapshot,
     play,
+    playWav,
     pause,
     resume,
     replay,

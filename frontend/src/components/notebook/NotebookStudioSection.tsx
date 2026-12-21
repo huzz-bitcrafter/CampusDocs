@@ -27,7 +27,7 @@ import type {
   Workspace,
 } from '../../types/api';
 import type { ThemeMode } from '../../hooks/useTheme';
-import type { PlaybackSpeed } from '../../hooks/useAudioPlayer';
+import type { OverviewPlayer } from '../../hooks/useAudioOverviews';
 import { BrandLogo } from '../common/BrandLogo';
 import { DashboardSettingsPopover } from '../dashboard/DashboardSettingsPopover';
 import { PdfViewerPane } from '../viewer/PdfViewerPane';
@@ -63,7 +63,6 @@ interface NotebookStudioSectionProps {
   onClearConversation: () => void;
   onCitationJump: (citation: Citation) => void;
   onRateMessage: (messageId: string, rating: 'up' | 'down') => void;
-  onRequestAudioOverview: (messageId: string) => Promise<void>;
   onToggleSource: (docId: string, selected: boolean) => void;
   onBulkToggleSources: (selected: boolean) => void;
   onOpenDocumentInPdf: (docId: string) => void;
@@ -77,19 +76,7 @@ interface NotebookStudioSectionProps {
   interimTranscript: string;
   voiceError: string | null;
   onToggleVoice: () => void;
-  audioPlayer: {
-    activeId: string | null;
-    isPlaying: boolean;
-    isPaused: boolean;
-    speed: PlaybackSpeed;
-    progress: number;
-    play: (id: string, text: string, durationSec?: number) => void;
-    pause: () => void;
-    resume: () => void;
-    replay: () => void;
-    stop: () => void;
-    changeSpeed: (speed: PlaybackSpeed) => void;
-  };
+  audioPlayer: OverviewPlayer;
   quota: QuotaSnapshot | null;
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
@@ -124,7 +111,6 @@ export function NotebookStudioSection({
   onClearConversation,
   onCitationJump,
   onRateMessage,
-  onRequestAudioOverview,
   onToggleSource,
   onBulkToggleSources,
   onOpenDocumentInPdf,
@@ -152,41 +138,13 @@ export function NotebookStudioSection({
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
-  const deepDiveTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (deepDiveTimerRef.current !== null) {
-        window.clearTimeout(deepDiveTimerRef.current);
-        deepDiveTimerRef.current = null;
-      }
-    };
-  }, []);
 
   useEffect(() => {
     setSplitPdfOpen(initialSplitPdfOpen);
   }, [initialSplitPdfOpen, activeWorkspace.id]);
 
   const [notesByWorkspace, setNotesByWorkspace] = useState<Record<string, SavedStudyNote[]>>({});
-  const [deepDiveByWorkspace, setDeepDiveByWorkspace] = useState<
-    Record<
-      string,
-      {
-        status: 'idle' | 'generating' | 'ready';
-        script: string;
-        durationSec: number;
-        customFocus: string;
-      }
-    >
-  >({});
-
   const workspaceNotes = notesByWorkspace[activeWorkspace.id] ?? [];
-  const deepDiveAudio = deepDiveByWorkspace[activeWorkspace.id] ?? {
-    status: 'idle',
-    script: '',
-    durationSec: 45,
-    customFocus: '',
-  };
 
   const quotaNearLimit =
     Boolean(rateLimitBanner) || (quota ? quota.rpm_used >= quota.rpm_limit - 2 : false);
@@ -293,48 +251,6 @@ export function NotebookStudioSection({
       [activeWorkspace.id]: (prev[activeWorkspace.id] ?? []).filter((n) => n.id !== noteId),
     }));
     onNotify('Note removed from Studio', 'info');
-  };
-
-  const handleGenerateDeepDive = (customFocus: string) => {
-    if (activeSourceCount === 0) {
-      onNotify('Select at least one PDF source first', 'warning');
-      return;
-    }
-    const wsId = activeWorkspace.id;
-    setDeepDiveByWorkspace((prev) => ({
-      ...prev,
-      [wsId]: {
-        status: 'generating',
-        script: '',
-        durationSec: 48,
-        customFocus,
-      },
-    }));
-    onNotify('Generating Deep Dive Audio Overview…', 'info');
-
-    if (deepDiveTimerRef.current !== null) {
-      window.clearTimeout(deepDiveTimerRef.current);
-    }
-    deepDiveTimerRef.current = window.setTimeout(() => {
-      deepDiveTimerRef.current = null;
-      const focusLine = customFocus ? ` Focusing specifically on ${customFocus}.` : '';
-      const script =
-        activeWorkspace.subject_code === 'CS302'
-          ? `Welcome to your CampusDocs Deep Dive for Computer Networks.${focusLine} Today we unpack Unit 3 TCP congestion control across your active lecture PDFs. Notice the core contrast between TCP Tahoe and TCP Reno: on three duplicate acknowledgements, Tahoe resets the congestion window all the way back to one MSS, whereas Reno enters Fast Recovery and halves the window to ssthresh—preserving pipeline throughput.`
-          : `Welcome to your CampusDocs Deep Dive for ${activeWorkspace.name}.${focusLine} Based strictly on your ${activeSourceCount} selected PDF sources, this briefing connects the foundational definitions, step-by-step algorithms, and exam-critical edge cases covered in your syllabus.`;
-
-      setDeepDiveByWorkspace((prev) => ({
-        ...prev,
-        [wsId]: {
-          status: 'ready',
-          script,
-          durationSec: 48,
-          customFocus,
-        },
-      }));
-      audioPlayer.play(`deep_dive_${wsId}`, script, 48);
-      onNotify('Deep Dive Audio Overview ready', 'success');
-    }, 950);
   };
 
   const nonFeaturedWorkspaces = workspaces.filter((w) => !w.is_featured);
@@ -687,19 +603,10 @@ export function NotebookStudioSection({
                 onClearConversation={onClearConversation}
                 onCitationJump={handleInlineCitationJump}
                 onRateMessage={onRateMessage}
-                onRequestAudioOverview={onRequestAudioOverview}
                 onSaveToNote={handleSaveToNote}
                 onTriggerStudioAudio={() => {
                   setStudioCollapsed(false);
-                  if (deepDiveAudio.status === 'idle') {
-                    handleGenerateDeepDive('');
-                  } else if (deepDiveAudio.status === 'ready') {
-                    audioPlayer.play(
-                      `deep_dive_${activeWorkspace.id}`,
-                      deepDiveAudio.script,
-                      deepDiveAudio.durationSec
-                    );
-                  }
+                  audioPlayer.toggle(null);
                 }}
                 onOpenCustomize={() => onOpenCustomize(false)}
                 onSelectAllSources={() => onBulkToggleSources(true)}
@@ -726,19 +633,10 @@ export function NotebookStudioSection({
             onClearConversation={onClearConversation}
             onCitationJump={handleInlineCitationJump}
             onRateMessage={onRateMessage}
-            onRequestAudioOverview={onRequestAudioOverview}
             onSaveToNote={handleSaveToNote}
             onTriggerStudioAudio={() => {
               setStudioCollapsed(false);
-              if (deepDiveAudio.status === 'idle') {
-                handleGenerateDeepDive('');
-              } else if (deepDiveAudio.status === 'ready') {
-                audioPlayer.play(
-                  `deep_dive_${activeWorkspace.id}`,
-                  deepDiveAudio.script,
-                  deepDiveAudio.durationSec
-                );
-              }
+              audioPlayer.toggle(null);
             }}
             onOpenCustomize={() => onOpenCustomize(false)}
             onSelectAllSources={() => onBulkToggleSources(true)}
@@ -755,7 +653,6 @@ export function NotebookStudioSection({
         )}
 
         <NotebookStudioPanel
-          workspace={activeWorkspace}
           activeSourceCount={activeSourceCount}
           artifacts={mediaArtifacts}
           notes={workspaceNotes}
@@ -765,8 +662,6 @@ export function NotebookStudioSection({
           onDeleteNote={handleDeleteNote}
           onOpenExplainerStudio={onOpenExplainerStudio}
           audioPlayer={audioPlayer}
-          deepDiveAudio={deepDiveAudio}
-          onGenerateDeepDive={handleGenerateDeepDive}
         />
       </div>
 
@@ -798,13 +693,10 @@ export function NotebookStudioSection({
             onClearConversation={onClearConversation}
             onCitationJump={handleInlineCitationJump}
             onRateMessage={onRateMessage}
-            onRequestAudioOverview={onRequestAudioOverview}
             onSaveToNote={handleSaveToNote}
             onTriggerStudioAudio={() => {
               setMobileTab('studio');
-              if (deepDiveAudio.status === 'idle') {
-                handleGenerateDeepDive('');
-              }
+              audioPlayer.toggle(null);
             }}
             onOpenCustomize={() => onOpenCustomize(false)}
             onSelectAllSources={() => onBulkToggleSources(true)}
@@ -840,7 +732,6 @@ export function NotebookStudioSection({
 
         {mobileTab === 'studio' && (
           <NotebookStudioPanel
-            workspace={activeWorkspace}
             activeSourceCount={activeSourceCount}
             artifacts={mediaArtifacts}
             notes={workspaceNotes}
@@ -850,8 +741,6 @@ export function NotebookStudioSection({
             onDeleteNote={handleDeleteNote}
             onOpenExplainerStudio={onOpenExplainerStudio}
             audioPlayer={audioPlayer}
-            deepDiveAudio={deepDiveAudio}
-            onGenerateDeepDive={handleGenerateDeepDive}
           />
         )}
       </div>
