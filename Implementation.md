@@ -1,8 +1,6 @@
-# CampusDocs — Verified Implementation Log & Handoff (`Phase 2 → Phase 4 Complete`)
+# CampusDocs implementation log
 
-> **Purpose:** Consolidated engineering handoff summarizing every verified code change, pull request, commit SHA, test/POC output, live database/workspace state, performance baseline, and discovered discrepancy across **Phase 2**, **Phase 3**, and **Phase 4** of CampusDocs (`C:\Users\User\Desktop\3skills Projects\3skill Project 1\CampusDocs`). Designed for direct ingestion into your primary project assistant / research chat.  
-> **Generated:** `2026-12-16` · **Updated:** `2026-12-20` · **Repository:** `https://github.com/huzz-bitcrafter/CampusDocs` (`PRIVATE`, `main` protected, 0-approval solo PRs)  
-> **Active Branch / Head Before This Commit:** `main` @ `0a4205e` (`PR #37`) · **Alembic Head:** `cece6c217eb6` (`8` PostgreSQL tables) · **Pinned LLM:** `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite`) · **TTS Engine:** `piper` (`C:\Tools\piper\piper.exe`, `en_US-amy-medium.onnx`)
+Updated 2026-12-22. [PR #41](https://github.com/huzz-bitcrafter/CampusDocs/pull/41) merged at `e5ce1ab`. The [workspace gap review](docs/specs/workspace-gap-review.md) and [C-01 verification](docs/poc/workspace-foundation.md) cover the next milestone. The configured PostgreSQL database is at `8ab394f27c61` with nine application tables. The phase summaries below describe earlier checkpoints.
 
 ---
 
@@ -20,7 +18,7 @@
 
 ---
 
-## 2. Verified Pull Request & Commit History (`PR #1 → #28`)
+## 2. Verified pull requests and commits
 
 Every task landed on an isolated branch (`phase<N>/<slug>`), passed tests, and merged via solo PR to `main` per `Rules.md §5.4`:
 
@@ -80,7 +78,10 @@ Every task landed on an isolated branch (`phase<N>/<slug>`), passed tests, and m
 | `#35` | **T6** `phase5/frontend-wiring` | `72a8998` | Lifted Phase-5 guard in `client.ts`, wired live media components + 4 authorized micro-fixes (`19` Vitest) |
 | `#36` | `fix/audio-playback-studio-crash` | `0afaa1b` | Audio stabilization (`AudioPlaybackController` seq guard, `35ms` post-cancel yield, sentence chunking, replay after stop, `not-allowed` short-circuit, `resume()` guard, `<video>` self-pause fix), `useVoiceInput` `90ms` drain, `StudioDrawer`/`NotebookStudioPanel` `explainer_video` filter, `ExplainerVideoCard` crash guard + `getSlideDurationMs` + unmount guard, `AudioOverviewPlayer` `1.0x` AA contrast (`28` Vitest) |
 | `#37` | `fix/web-quality-and-ui-consistency` | `0a4205e` | Zero AuthPage `401`/`favicon` `404`, shared `splitBoldMarkdownRuns`, singular `PDF`/`source` grammar, `<main>`/`autoComplete`, `DarkIconRail` badge isolation, AA contrast across split view/PDF header/footer, `toggleQueueRef` + `handleBulkSelect` coordination (`32` Vitest) |
-| `#38` | `docs/phase5-closeout-and-default-demo-seed` | *(this PR)* | `docs/poc/poc7_voice_report.md`, `docs/poc/poc8_explainer_report.md`, `docs/poc/phase5_w7_w8_demo.md`, default `scripts/seed_demo_workspaces.py` account (`qa.audit+chrome@campusdocs.local` / `TestPass123!`), updated `Memory.md` & `Implementation.md` (`53` pytest, `32` Vitest) |
+| `#38` | `docs/phase5-closeout-and-default-demo-seed` | `9d09d74` | `docs/poc/poc7_voice_report.md`, `docs/poc/poc8_explainer_report.md`, `docs/poc/phase5_w7_w8_demo.md`, default `scripts/seed_demo_workspaces.py` account (`qa.audit+chrome@campusdocs.local` / `TestPass123!`), updated `Memory.md` & `Implementation.md` (`53` pytest, `32` Vitest) |
+| [#39](https://github.com/huzz-bitcrafter/CampusDocs/pull/39) | `feat/launch-videos-and-brand` | `1709ac3` | Integrated both launch films and the shared notebook logo. |
+| [#40](https://github.com/huzz-bitcrafter/CampusDocs/pull/40) | `docs/launch-controls-star-card` | `0010021` | Added the full silent widescreen preview, film controls, QR code and animated study illustrations. |
+| [#41](https://github.com/huzz-bitcrafter/CampusDocs/pull/41) | `fix/piper-audio-overviews` | `e5ce1ab` | Live Piper playback, grounded Studio summaries, narrator selection and recovery. [POC-7](docs/poc/poc7_voice_report.md) recorded 61 backend tests, 53 frontend tests and 30 API routes. |
 
 ---
 
