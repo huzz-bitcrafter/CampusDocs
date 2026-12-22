@@ -132,8 +132,8 @@ export function ChatPanel({
           <ErrorBanner
             tone="warning"
             code="NO_ACTIVE_SOURCES"
-            title="0 active PDF sources selected"
-            message="Check at least one indexed PDF in the sidebar or Documents Manager to run source-grounded queries."
+            title="No active sources selected"
+            message="Check at least one indexed document in the sidebar or Documents Manager to run source-grounded queries."
             actionLabel="Select All Workspace Sources"
             onAction={onSelectAllSources}
           />
@@ -221,7 +221,7 @@ export function ChatPanel({
                           style={{ color: 'var(--status-warning)' }}
                         />
                         <span className="text-[13px] font-bold text-[var(--text-primary)]">
-                          Not covered in your selected workspace PDFs
+                          Not covered in your selected sources
                         </span>
                         <span
                           className="font-mono-code text-[10px] font-semibold px-1.5 py-0.5 rounded"

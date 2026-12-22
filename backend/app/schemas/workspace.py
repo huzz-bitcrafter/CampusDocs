@@ -132,6 +132,17 @@ class WorkspaceOut(WorkspaceFields):
     updated_at: datetime
 
 
+class HomeCounts(BaseModel):
+    pages: int
+    spaces: int
+    files: int
+
+
+class HomeSummaryOut(BaseModel):
+    recent: list[WorkspaceOut]
+    counts: HomeCounts
+
+
 class CoverUploadResponse(BaseModel):
     cover_image_url: str
 

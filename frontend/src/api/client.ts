@@ -21,6 +21,7 @@ import {
   type Space,
   type SpacePatch,
   type ProfilePatch,
+  type HomeSummary,
   type LibraryFile,
   type FileFilters,
 } from '../types/api';
@@ -235,6 +236,12 @@ export const apiClient = {
       requestJson('/auth/me', { method: 'PATCH', body: JSON.stringify(patch) });
   },
 
+  async getHomeSummary(): Promise<HomeSummary> {
+    if (USE_MOCK_API) return mockAdapter.getHomeSummary();
+    const summary = await requestJson<HomeSummary>('/home/summary');
+    return { ...summary, recent: summary.recent.map(hydrateWorkspace) };
+  },
+
   async getSpaces(): Promise<Space[]> {
     return USE_MOCK_API ? mockAdapter.getSpaces() : requestJson('/spaces');
   },
@@ -306,7 +313,7 @@ export const apiClient = {
         starterWorkspacePromise = this.createWorkspace({
           name: 'General Coursework',
           subject_code: 'STUDY101',
-          description: 'Starter workspace for your uploaded course PDFs.',
+          description: 'Starter workspace for your course material.',
         }).finally(() => {
           starterWorkspacePromise = null;
         });

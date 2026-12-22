@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BookmarkCheck, ExternalLink, Search, X } from 'lucide-react';
+import { sourceFormat } from '../../utils/ragLogic';
 import { apiClient } from '../../api/client';
 import type { Citation, DocumentItem, DocumentPageContent, QuerySelectedContext } from '../../types/api';
 import { PageControls } from './PageControls';
@@ -16,9 +17,41 @@ interface PdfViewerPaneProps {
   onOpenUpload: () => void;
 }
 
+export function citedParagraphId(page: DocumentPageContent, citation: Citation) {
+  if (page.document_id !== citation.document_id || page.page_number !== citation.page_number) return;
+  const exact = page.paragraphs.find((p) => p.id === citation.paragraph_id);
+  if (exact) return exact.id;
+  // Retrieval chunks may span several paragraphs or provide only an excerpt.
+  const excerpt = citation.excerpt.trim().replace(/\s+/g, ' ').slice(0, 56);
+  const match = excerpt && page.paragraphs.find((paragraph) => {
+    const text = paragraph.text.trim().replace(/\s+/g, ' ');
+    return text.includes(excerpt) || (text.length >= 8 && excerpt.startsWith(text));
+  });
+  return match ? match.id : undefined;
+}
+
+export function SourceText({ text, query, plain }: { text: string; query: string; plain: boolean }) {
+  // Keep text and Markdown as selectable React text nodes, including any HTML or links.
+  const term = query.trim();
+  const index = term ? text.toLowerCase().indexOf(term.toLowerCase()) : -1;
+  return (
+    <p className={`text-[13.5px] leading-[1.72] text-slate-700 [overflow-wrap:anywhere] ${plain ? 'whitespace-pre-wrap' : ''}`}>
+      {index < 0 ? text : (
+        <>
+          {text.slice(0, index)}
+          <mark className="rounded px-0.5 bg-amber-300 text-slate-900">
+            {text.slice(index, index + term.length)}
+          </mark>
+          {text.slice(index + term.length)}
+        </>
+      )}
+    </p>
+  );
+}
+
 export function PdfViewerPane({
   workspaceId,
-  document: activeDoc,
+  document,
   pageNumber,
   highlightedCitation,
   onClearHighlightedCitation,
@@ -26,8 +59,17 @@ export function PdfViewerPane({
   onSelectionAction,
   onOpenUpload,
 }: PdfViewerPaneProps) {
-  const [pageContent, setPageContent] = useState<DocumentPageContent | null>(null);
-  const [loading, setLoading] = useState(false);
+  const activeDoc = document?.workspace_id === workspaceId ? document : null;
+  const documentId = activeDoc?.id;
+  const ready = activeDoc?.status === 'ready' || activeDoc?.status === 'low_quality_warning';
+  const format = sourceFormat(activeDoc);
+  const plain = format !== 'PDF';
+  const [loaded, setLoaded] = useState<DocumentPageContent | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const pageContent = ready && loaded?.document_id === documentId && loaded?.page_number === pageNumber
+    ? loaded : null;
+  const citedId = highlightedCitation && pageContent ? citedParagraphId(pageContent, highlightedCitation) : undefined;
   const [zoom, setZoom] = useState(100);
   const [searchOpen, setSearchOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
@@ -43,39 +85,30 @@ export function PdfViewerPane({
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!activeDoc || activeDoc.workspace_id !== workspaceId) {
-      setPageContent(null);
-      return;
-    }
+    setLoaded(null);
+    setLoadFailed(false);
+    setSelectionPopup(null);
+    setSelectModeActive(false);
+    if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+    if (!documentId || !ready) return;
     let mounted = true;
-    setLoading(true);
-    apiClient
-      .getDocumentPage(workspaceId, activeDoc.id, pageNumber)
+    apiClient.getDocumentPage(workspaceId, documentId, pageNumber)
       .then((res) => {
-        if (mounted) {
-          setPageContent(res);
-          setSelectionPopup(null);
-        }
+        if (!mounted) return;
+        if (res.document_id !== documentId || res.page_number !== pageNumber) setLoadFailed(true);
+        else setLoaded(res);
       })
       .catch(() => {
-        if (mounted) setPageContent(null);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
+        if (mounted) setLoadFailed(true);
       });
-    return () => {
-      mounted = false;
-    };
-  }, [workspaceId, activeDoc, pageNumber]);
+    return () => { mounted = false; };
+  }, [workspaceId, documentId, pageNumber, ready, retry]);
 
-  // Scroll smoothly to cited paragraph when citation jump triggers
   useEffect(() => {
-    if (!highlightedCitation?.paragraph_id || !pageContent) return;
-    const el = window.document.getElementById(`pdf-para-${highlightedCitation.paragraph_id}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [highlightedCitation, pageContent]);
+    if (!citedId) return;
+    const el = window.document.getElementById(`pdf-para-${citedId}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [citedId, highlightedCitation]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -128,7 +161,7 @@ export function PdfViewerPane({
   };
 
   const handleQuickAction = (action: 'Explain' | 'Summarise' | 'Key Points') => {
-    if (!activeDoc || !selectionPopup) return;
+    if (!activeDoc || !pageContent || !selectionPopup) return;
     onSelectionAction({
       document_id: activeDoc.id,
       file_name: activeDoc.original_filename,
@@ -141,24 +174,7 @@ export function PdfViewerPane({
     window.getSelection()?.removeAllRanges();
   };
 
-  const renderSearchHighlightedText = (text: string) => {
-    const q = findQuery.trim();
-    if (!q) return text;
-    const lower = text.toLowerCase();
-    const idx = lower.indexOf(q.toLowerCase());
-    if (idx === -1) return text;
-    return (
-      <>
-        {text.slice(0, idx)}
-        <mark className="rounded px-0.5 bg-amber-300 text-slate-900">
-          {text.slice(idx, idx + q.length)}
-        </mark>
-        {text.slice(idx + q.length)}
-      </>
-    );
-  };
-
-  const totalPages = Math.max(1, activeDoc?.page_count ?? pageContent?.total_pages ?? 1);
+  const totalPages = Math.max(1, pageContent?.total_pages ?? activeDoc?.page_count ?? 1);
 
   return (
     <section
@@ -200,8 +216,8 @@ export function PdfViewerPane({
             type="text"
             value={findQuery}
             onChange={(e) => setFindQuery(e.target.value)}
-            placeholder="Find text on current PDF page..."
-            aria-label="Find text on current PDF page"
+            placeholder="Find text on this page..."
+            aria-label={`Find text on current ${format} page`}
             autoFocus
             className="flex-1 bg-transparent text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
@@ -220,7 +236,7 @@ export function PdfViewerPane({
               setSearchOpen(false);
               setFindQuery('');
             }}
-            aria-label="Close PDF search"
+            aria-label={`Close ${format} search`}
             className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             <X className="w-3.5 h-3.5" />
@@ -236,17 +252,28 @@ export function PdfViewerPane({
         {!activeDoc ? (
           <div className="my-auto text-center max-w-xs py-12">
             <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-              No PDF open in viewer
+              No document open in viewer
             </p>
             <p className="text-[12px] text-[var(--text-secondary)] mt-1">
-              Upload a course PDF or select one from the sidebar to inspect pages side-by-side.
+              Upload a PDF, text or Markdown file, or select a document from the sidebar.
             </p>
             <button
               type="button"
               onClick={onOpenUpload}
               className="mt-4 px-3.5 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-[12px] font-semibold hover:bg-[var(--accent-hover)] transition-colors"
             >
-              Upload PDF
+              Upload file
+            </button>
+          </div>
+        ) : !ready ? (
+          <p role="status" className="my-auto text-[13px] text-[var(--text-secondary)]">
+            {activeDoc.status === 'failed' ? activeDoc.error_message || 'This file could not be indexed.' : 'Indexing document…'}
+          </p>
+        ) : loadFailed ? (
+          <div className="my-auto text-center text-[13px] text-[var(--text-primary)]">
+            <p role="alert">Could not load page {pageNumber}.</p>
+            <button type="button" className="underline mt-2" onClick={() => setRetry((n) => n + 1)}>
+              Retry page
             </button>
           </div>
         ) : (
@@ -261,7 +288,7 @@ export function PdfViewerPane({
             }}
           >
             {/* Floating Explain | Summarise | Key Points Toolbar */}
-            {selectionPopup && (
+            {pageContent && selectionPopup && (
               <SelectionQuickBar
                 top={selectionPopup.top}
                 left={selectionPopup.left}
@@ -272,15 +299,15 @@ export function PdfViewerPane({
             {/* Academic Paper Header */}
             <div className="px-7 sm:px-9 pt-6 pb-4 border-b border-slate-200 flex items-center justify-between gap-3 text-[11px] text-slate-500">
               <span className="truncate font-medium">
-                {pageContent?.course_header ?? activeDoc.original_filename}
+                {plain ? activeDoc.original_filename : pageContent?.course_header ?? activeDoc.original_filename}
               </span>
-              <span className="font-mono-code shrink-0 text-slate-500">
-                {activeDoc.original_filename} · p.{pageNumber}
+              <span className="font-mono-code truncate text-slate-500">
+                {plain ? format : activeDoc.original_filename} · p.{pageNumber}
               </span>
             </div>
 
             {/* Low Quality Extraction Notice */}
-            {pageContent?.quality_flag === 'sparse' && (
+            {!plain && pageContent?.quality_flag === 'sparse' && (
               <div className="mx-7 sm:mx-9 mt-4 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[12px] flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                 <span>
@@ -292,32 +319,29 @@ export function PdfViewerPane({
 
             {/* Page Body */}
             <div className="px-7 sm:px-9 py-6 space-y-5 min-h-[540px]">
-              {loading && !pageContent ? (
-                <div className="space-y-4 animate-pulse">
+              {!pageContent ? (
+                <div role="status" className="space-y-4 animate-pulse">
+                  <span className="sr-only">Loading page…</span>
                   <div className="h-6 bg-slate-200 rounded w-3/4" />
                   <div className="h-4 bg-slate-100 rounded w-full" />
                   <div className="h-4 bg-slate-100 rounded w-11/12" />
                   <div className="h-4 bg-slate-100 rounded w-5/6" />
                 </div>
-              ) : pageContent ? (
+              ) : (
                 <>
-                  <div>
+                  {!plain && (
+                    <div>
                     <p className="font-mono-code text-[10px] font-semibold tracking-wider text-blue-700 uppercase">
                       CampusDocs Indexed Lecture Sheet
                     </p>
                     <h1 className="text-[19px] font-bold text-slate-900 leading-snug mt-1">
                       {pageContent.section_title}
                     </h1>
-                  </div>
+                    </div>
+                  )}
 
                   {pageContent.paragraphs.map((para, idx) => {
-                    const isCitedParagraph =
-                      highlightedCitation &&
-                      highlightedCitation.document_id === activeDoc.id &&
-                      highlightedCitation.page_number === pageNumber &&
-                      (highlightedCitation.paragraph_id === para.id ||
-                        (!highlightedCitation.paragraph_id && idx === 0));
-
+                    const isCitedParagraph = citedId === para.id;
                     const isSampleSelected = selectModeActive && idx === 0;
 
                     return (
@@ -381,21 +405,20 @@ export function PdfViewerPane({
                           </div>
                         )}
 
-                        <p className="text-[13.5px] leading-[1.72] text-slate-700">
-                          {renderSearchHighlightedText(para.text)}
-                        </p>
+                        <SourceText text={para.text} query={findQuery} plain={plain} />
                       </div>
                     );
                   })}
                 </>
-              ) : null}
+              )}
             </div>
 
             {/* Paper Footer */}
             <div className="px-7 sm:px-9 py-3.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-              <span>PyMuPDF Page-Preserving Extraction · Chunked 900/120</span>
+              <span>{plain ? (format === 'MD' ? 'Markdown source · UTF-8' : 'Plain text · UTF-8')
+                : 'PyMuPDF Page-Preserving Extraction · Chunked 900/120'}</span>
               <div className="flex items-center gap-3">
-                {!apiClient.isMockMode && (
+                {!plain && !apiClient.isMockMode && (
                   <a
                     href={apiClient.getDocumentFileUrl(workspaceId, activeDoc.id)}
                     target="_blank"
@@ -416,13 +439,17 @@ export function PdfViewerPane({
 
       {/* Bottom PDF Controls Bar */}
       <PageControls
+        format={format}
         pageNumber={pageNumber}
         totalPages={totalPages}
         zoom={zoom}
         onZoomIn={() => setZoom((z) => Math.min(135, z + 10))}
         onZoomOut={() => setZoom((z) => Math.max(80, z - 10))}
         searchOpen={searchOpen}
-        onToggleSearch={() => setSearchOpen((o) => !o)}
+        onToggleSearch={() => {
+          if (searchOpen) setFindQuery('');
+          setSearchOpen((o) => !o);
+        }}
         selectModeActive={selectModeActive}
         onToggleSelectMode={handleToggleSelectMode}
         onPrevPage={() => onChangePage(Math.max(1, pageNumber - 1))}

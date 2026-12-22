@@ -64,7 +64,7 @@ const WORKSPACE_EDITORIAL: Record<
 > = {
   CS302: {
     summarySegments: [
-      { text: 'These indexed Computer Networks PDFs outline core transport and network-layer mechanics, including the ' },
+      { text: 'These indexed Computer Networks sources outline core transport and network-layer mechanics, including the ' },
       { text: 'TCP three-way handshake', bold: true },
       { text: ', receiver-side flow control via advertised windows, and the divergence between ' },
       { text: 'TCP Tahoe vs. Reno', bold: true },
@@ -75,7 +75,7 @@ const WORKSPACE_EDITORIAL: Record<
       { text: ' with verified page-level citations.' },
     ],
     plainSummary:
-      'These indexed Computer Networks PDFs outline core transport and network-layer mechanics, including the TCP three-way handshake, receiver-side flow control, TCP Tahoe vs. Reno congestion control, AIMD fairness, and Dijkstra link-state routing.',
+      'These indexed Computer Networks sources outline core transport and network-layer mechanics, including the TCP three-way handshake, receiver-side flow control, TCP Tahoe vs. Reno congestion control, AIMD fairness, and Dijkstra link-state routing.',
     promptCards: [
       'How does TCP Reno Fast Recovery differ from TCP Tahoe on 3 duplicate ACKs?',
       'What triggers Slow Start versus Congestion Avoidance in the AIMD sawtooth?',
@@ -99,7 +99,7 @@ const WORKSPACE_EDITORIAL: Record<
     promptCards: [
       'Compare 3NF and BCNF decomposition rules with a dependency-preserving example.',
       'How does strict two-phase locking prevent cascading aborts during recovery?',
-      'Explain the four ACID transaction properties grounded in your lecture PDFs.',
+      'Explain the four ACID transaction properties grounded in your lecture notes.',
     ],
   },
   CS306: {
@@ -166,16 +166,16 @@ export function NotebookChatPanel({
 
   const editorial = WORKSPACE_EDITORIAL[workspace.subject_code] ?? {
     summarySegments: [
-      { text: 'These indexed academic PDFs inside ' },
+      { text: 'These indexed academic sources inside ' },
       { text: workspace.name, bold: true },
       { text: ' provide verified syllabus definitions, derivations, and exam-ready references. Ask conceptual questions below to inspect ' },
       { text: 'page-grounded citations', bold: true },
       { text: ' or generate a Deep Dive Audio Overview in Studio.' },
     ],
-    plainSummary: `Indexed academic PDFs inside ${workspace.name} with page-grounded RAG citations.`,
+    plainSummary: `Indexed academic sources inside ${workspace.name} with page-grounded RAG citations.`,
     promptCards: [
       `Summarize the highest-yield exam concepts across ${workspace.name}.`,
-      'List key formulas and definitions with exact PDF page citations.',
+      'List key formulas and definitions with exact page citations.',
       'What are the most common conceptual mistakes tested in viva questions?',
     ],
   };
@@ -240,8 +240,8 @@ export function NotebookChatPanel({
             <ErrorBanner
               tone="warning"
               code="NO_ACTIVE_SOURCES"
-              title="No active PDF sources selected"
-              message="Select at least one indexed PDF in the Sources panel to ground answers."
+              title="No active sources selected"
+              message="Select at least one indexed document in the Sources panel to ground answers."
               actionLabel="Select all sources"
               onAction={onSelectAllSources}
             />
@@ -496,7 +496,7 @@ export function NotebookChatPanel({
               <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-sky)]" />
               <span>
                 Retrieving grounded passages from {activeSourceCount}{' '}
-                {activeSourceCount === 1 ? 'PDF' : 'PDFs'}…
+                {activeSourceCount === 1 ? 'source' : 'sources'}…
               </span>
             </div>
           )}
@@ -576,10 +576,10 @@ export function NotebookChatPanel({
               disabled={activeSourceCount === 0}
               placeholder={
                 activeSourceCount === 0
-                  ? 'Select at least one PDF source to ask...'
-                  : 'Ask a question about your selected PDFs...'
+                  ? 'Select at least one source to ask...'
+                  : 'Ask a question about your selected sources...'
               }
-              aria-label="Ask a question about your selected PDFs"
+              aria-label="Ask a question about your selected sources"
               className="flex-1 min-w-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none py-1"
             />
 
@@ -635,7 +635,7 @@ export function NotebookChatPanel({
           </form>
 
           <p className="text-[11.5px] text-[var(--text-muted)] text-center">
-            CampusDocs grounds answers strictly in your selected PDFs; double-check page citations.
+            CampusDocs grounds answers strictly in your selected sources; double-check page citations.
           </p>
         </div>
       </div>

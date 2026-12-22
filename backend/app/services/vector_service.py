@@ -47,8 +47,8 @@ def get_active_document_ids(db: Session, workspace_id: uuid.UUID) -> list[uuid.U
         raise AppError(
             code="NO_ACTIVE_SOURCES",
             message=(
-                "No active PDF sources are selected in this workspace. "
-                "Select at least one indexed PDF to run a grounded query."
+                "No active sources are selected in this workspace. "
+                "Select at least one indexed source to run a grounded query."
             ),
             status_code=400,
         )
@@ -125,8 +125,8 @@ class VectorService:
             raise AppError(
                 code="NO_ACTIVE_SOURCES",
                 message=(
-                    "No active PDF sources are selected in this workspace. "
-                    "Select at least one indexed PDF to run a grounded query."
+                    "No active sources are selected in this workspace. "
+                    "Select at least one indexed source to run a grounded query."
                 ),
                 status_code=400,
             )

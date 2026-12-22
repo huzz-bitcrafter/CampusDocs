@@ -127,7 +127,7 @@ export function DocumentsManagerPage({
             Documents
           </h1>
           <p className="text-[13px] text-[var(--text-secondary)] mt-0.5 tabular-nums">
-            Manage PDFs in this subject workspace ({documents.length} / {MAX_WORKSPACE_DOCS} sources
+            Manage files in this subject workspace ({documents.length} / {MAX_WORKSPACE_DOCS} sources
             used · <span className="font-semibold text-[var(--accent-primary)]">{activeCount} active in chat</span>)
           </p>
         </div>
@@ -200,8 +200,8 @@ export function DocumentsManagerPage({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search PDFs..."
-              aria-label="Search PDFs in workspace"
+              placeholder="Search files..."
+              aria-label="Search files in workspace"
               className="w-full h-9 pl-9 pr-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-canvas)] focus:outline-none transition-colors"
             />
           </div>
@@ -209,7 +209,7 @@ export function DocumentsManagerPage({
           {/* Status Filter Dropdown */}
           <div className="relative">
             <select
-              aria-label="Filter PDFs by ingestion status"
+              aria-label="Filter files by ingestion status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
               className="h-9 appearance-none pl-3 pr-7 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer focus:border-[var(--accent-primary)] focus:outline-none"
@@ -297,7 +297,7 @@ export function DocumentsManagerPage({
         ) : filteredDocs.length === 0 ? (
           <div className="text-center py-14">
             <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-              No PDFs match your current filter
+              No files match your current filter
             </p>
             <button
               type="button"

@@ -1,4 +1,4 @@
-"""Generate Studio narration from selected workspace PDFs and retain verifiable citations."""
+"""Generate Studio narration from selected workspace sources and retain verifiable citations."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _active_docs(db: Session, user_id: uuid.UUID, workspace_id: uuid.UUID) -> li
         .execution_options(populate_existing=True)
     ).all()
     if not docs:
-        raise AppError("NO_ACTIVE_SOURCES", "Select at least one indexed PDF to create an overview.")
+        raise AppError("NO_ACTIVE_SOURCES", "Select at least one indexed source to create an overview.")
     return list(docs)
 
 
@@ -105,7 +105,7 @@ class WorkspaceAudioService:
             hits = [h for h in hits if h["similarity"] >= self.settings.MIN_SIMILARITY_THRESHOLD]
 
         prompt, chunks = build_grounded_prompt(
-            question=f"Explain this focus: {topic}" if topic else "Summarize the key ideas in these PDFs.",
+            question=f"Explain this focus: {topic}" if topic else "Summarize the key ideas in these sources.",
             chunks=hits,
             max_context_chars=self.settings.MAX_CONTEXT_CHARS,
         )

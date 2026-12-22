@@ -133,7 +133,7 @@ export function TopHeaderBar({
               color:
                 activeSourceCount > 0 ? 'var(--accent-sky)' : 'var(--status-warning)',
             }}
-            title="Manage active workspace PDF sources"
+            title="Manage active workspace sources"
           >
             <span className="font-mono-code tabular-nums">{activeSourceCount}</span>
             <span>{activeSourceCount === 1 ? 'source' : 'sources'}</span>
@@ -190,7 +190,7 @@ export function TopHeaderBar({
         {availableDocuments.length > 0 && activeDocument ? (
           <>
             <select
-              aria-label="Select document in PDF viewer"
+              aria-label="Select document in viewer"
               value={activeDocument.id}
               onChange={(e) => onSelectActiveDocument(e.target.value)}
               className="bg-transparent font-semibold text-[var(--text-primary)] cursor-pointer focus:outline-none max-w-[180px] sm:max-w-[240px] truncate min-w-0"
@@ -217,7 +217,7 @@ export function TopHeaderBar({
             </button>
           </>
         ) : (
-          <span className="text-[var(--text-muted)] truncate">No indexed PDF selected yet</span>
+          <span className="text-[var(--text-muted)] truncate">No indexed document selected yet</span>
         )}
       </div>
     </header>

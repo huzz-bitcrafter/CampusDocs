@@ -85,6 +85,11 @@ export interface Workspace {
   custom_summary?: string | null;
 }
 
+export interface HomeSummary {
+  recent: Workspace[];
+  counts: { pages: number; spaces: number; files: number };
+}
+
 export type DocumentStatus =
   | 'pending'
   | 'extracting'
@@ -96,12 +101,18 @@ export type DocumentStatus =
 export type DocumentErrorCode =
   | 'PDF_ENCRYPTED'
   | 'PDF_SCANNED_NO_TEXT'
+  | 'TEXT_EMPTY'
+  | 'INVALID_TEXT'
+  | 'TEXT_EXTRACTION_FAILED'
   | 'PDF_EMPTY'
   | 'UNSUPPORTED_FILE_TYPE'
   | 'FILE_TOO_LARGE'
   | 'WORKSPACE_LIMIT_REACHED';
 
 export interface DocumentItem {
+  source_type?: string;
+  display_name?: string | null;
+  source_url?: string | null;
   id: string;
   workspace_id: string;
   original_filename: string;
@@ -278,7 +289,10 @@ export interface AppErrorDetail {
     | 'UNSUPPORTED_FILE_TYPE'
     | 'FILE_TOO_LARGE'
     | 'PDF_ENCRYPTED'
-    | 'PDF_EMPTY'
+    | 'TEXT_EMPTY'
+  | 'INVALID_TEXT'
+  | 'TEXT_EXTRACTION_FAILED'
+  | 'PDF_EMPTY'
     | 'PDF_SCANNED_NO_TEXT'
     | 'NO_ACTIVE_SOURCES'
     | 'GEMINI_RATE_LIMITED'

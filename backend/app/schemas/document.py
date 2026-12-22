@@ -15,6 +15,9 @@ class DocumentOut(BaseModel):
     id: UUID
     workspace_id: UUID
     original_filename: str
+    source_type: str
+    display_name: str | None
+    source_url: str | None
     file_size_bytes: int
     page_count: int
     status: str
@@ -29,9 +32,6 @@ class DocumentOut(BaseModel):
 
 class FileOut(DocumentOut):
     workspace_name: str
-    source_type: str
-    display_name: str | None
-    source_url: str | None
 
 
 class DocumentSelectionUpdate(BaseModel):

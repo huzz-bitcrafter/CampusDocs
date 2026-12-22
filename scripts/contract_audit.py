@@ -86,6 +86,7 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("logout", "POST", "/api/v1/auth/logout", "void", False),
         ("me", "GET", "/api/v1/auth/me", "User", False),
         ("updateProfile", "PATCH", "/api/v1/auth/me", "User", False),
+        ("getHomeSummary", "GET", "/api/v1/home/summary", "HomeSummary", False),
         ("getSpaces", "GET", "/api/v1/spaces", "Space[]", False),
         ("getSpace", "GET", "/api/v1/spaces/{sid}", "Space", False),
         ("createSpace", "POST", "/api/v1/spaces", "Space", False),
@@ -192,6 +193,7 @@ def audit_openapi(openapi: dict[str, Any], ts_interfaces: dict[str, list[str]]) 
     schema_pairs = {
         "User": "UserOut",
         "Space": "SpaceOut",
+        "HomeSummary": "HomeSummaryOut",
         "AuthResponse": "AuthResponse",
         "Workspace": "WorkspaceOut",
         "DocumentItem": "DocumentOut",
@@ -397,7 +399,7 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
             f"{api}/workspaces/{wid}/documents",
             files=[
                 ("files", ("tcp_notes.pdf", pdf_bytes, "application/pdf")),
-                ("files", ("bad.txt", b"hello", "text/plain")),
+                ("files", ("bad.csv", b"hello", "text/csv")),
                 ("files", ("empty.pdf", b"", "application/pdf")),
             ],
             headers=headers,
@@ -437,6 +439,13 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
         assert pdf_stream.status_code == 200
         assert pdf_stream.content.startswith(b"%PDF-")
         results["checks"]["documents_upload_page_stream"] = "PASS"
+
+        summary = client.get(f"{api}/home/summary", headers=headers)
+        assert summary.status_code == 200, summary.text
+        assert set(ts_interfaces["HomeSummary"]).issubset(summary.json())
+        assert [w["id"] for w in summary.json()["recent"]] == [wid]
+        assert summary.json()["counts"] == {"spaces": 0, "pages": 1, "files": 1}
+        results["checks"]["home_summary"] = "PASS"
 
         # 5. Conversations + OOS/empty threshold shape check on /query + Quota
         conv_res = client.post(f"{api}/workspaces/{wid}/conversations", json={}, headers=headers)
@@ -492,6 +501,34 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
         assert quota.status_code == 200
         assert set(ts_interfaces["QuotaSnapshot"]).issubset(quota.json().keys())
         results["checks"]["conversations_quota_and_errors"] = "PASS"
+
+        # Upload real text in both formats and round-trip logical pages and original bytes.
+        text_bytes = ("Café study notes. TCP manages network congestion and reliable delivery. " * 5).encode("utf-8")
+        md_bytes = b"# Revision\n\n" + text_bytes + b"\fCheckpoint two. " + text_bytes
+        batch = client.post(f"{api}/workspaces/{wid}/documents", headers=headers, files=[
+            ("files", ("revision.txt", text_bytes, "text/plain")),
+            ("files", ("outline.md", md_bytes, "text/markdown")),
+            ("files", ("malformed.txt", b"\xff", "text/plain")),
+        ])
+        assert batch.status_code == 202, batch.text
+        assert [r["error_code"] for r in batch.json()["rejected"]] == ["INVALID_TEXT"]
+        items = batch.json()["uploaded"]
+        assert {d["source_type"] for d in items} == {"text", "markdown"}
+        for document in items:
+            is_md = document["source_type"] == "markdown"
+            base = f"{api}/workspaces/{wid}/documents/{document['id']}"
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                rows = client.get(f"{api}/workspaces/{wid}/documents", headers=headers).json()
+                row = next(r for r in rows if r["id"] == document["id"])
+                if row["status"] in ("ready", "low_quality_warning", "failed"):
+                    break
+                time.sleep(0.2)
+            assert row["status"] in ("ready", "low_quality_warning") and row["chunk_count"] > 0, row
+            page = client.get(f"{base}/pages/{2 if is_md else 1}", headers=headers)
+            assert page.status_code == 200 and "Café" in page.json()["cleaned_text"]
+            assert client.get(f"{base}/file", headers=headers).content == (md_bytes if is_md else text_bytes)
+        results["checks"]["text_and_markdown_round_trip"] = "PASS"
 
         # 6. Delete workspace (cascade cleanup)
         del_ws = client.delete(f"{api}/workspaces/{wid}", headers=headers)

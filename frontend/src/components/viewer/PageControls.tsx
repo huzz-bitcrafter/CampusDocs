@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 
 interface PageControlsProps {
+  format: string;
   pageNumber: number;
   totalPages: number;
   zoom: number;
@@ -22,6 +23,7 @@ interface PageControlsProps {
 }
 
 export function PageControls({
+  format,
   pageNumber,
   totalPages,
   zoom,
@@ -36,7 +38,7 @@ export function PageControls({
 }: PageControlsProps) {
   return (
     <div
-      className="h-[48px] px-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0 relative"
+      className="min-h-[48px] px-2 flex-wrap border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0 relative"
       style={{ backgroundColor: 'var(--bg-canvas)' }}
     >
       {/* Left: Zoom -, Zoom +, Search, Select text button with dark tooltip badge */}
@@ -45,7 +47,7 @@ export function PageControls({
           type="button"
           onClick={onZoomOut}
           disabled={zoom <= 80}
-          aria-label="Zoom out PDF"
+          aria-label={`Zoom out ${format}`}
           title="Zoom out"
           className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-40 transition-colors"
         >
@@ -56,7 +58,7 @@ export function PageControls({
           type="button"
           onClick={onZoomIn}
           disabled={zoom >= 135}
-          aria-label="Zoom in PDF"
+          aria-label={`Zoom in ${format}`}
           title="Zoom in"
           className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-40 transition-colors"
         >
@@ -70,7 +72,7 @@ export function PageControls({
         <button
           type="button"
           onClick={onToggleSearch}
-          aria-label="Search inside PDF page"
+          aria-label={`Search inside ${format} page`}
           aria-pressed={searchOpen}
           title="Search in page"
           className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
@@ -82,10 +84,10 @@ export function PageControls({
           <Search className="w-4 h-4" />
         </button>
 
-        {/* Select a text button + hover tooltip badge */}
+        {/* Select text button + hover tooltip badge */}
         <div className="relative group">
           <div className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#282A2C] border border-white/10 text-[#E3E3E3] px-2.5 py-1 text-[11px] font-medium shadow-md">
-            Select a text
+            Select text
             <span
               className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#282A2C]"
               aria-hidden="true"
@@ -94,7 +96,7 @@ export function PageControls({
           <button
             type="button"
             onClick={onToggleSelectMode}
-            aria-label="Select text on PDF page"
+            aria-label={`Select text on ${format} page`}
             aria-pressed={selectModeActive}
             title="Highlight a passage to Explain, Summarise, or extract Key Points"
             className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-colors ${
@@ -116,13 +118,13 @@ export function PageControls({
           if (e.key === 'ArrowLeft') onPrevPage();
           if (e.key === 'ArrowRight') onNextPage();
         }}
-        aria-label="PDF page navigation"
+        aria-label={`${format} page navigation`}
       >
         <button
           type="button"
           onClick={onPrevPage}
           disabled={pageNumber <= 1}
-          aria-label="Previous PDF page"
+          aria-label={`Previous ${format} page`}
           className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -136,7 +138,7 @@ export function PageControls({
           type="button"
           onClick={onNextPage}
           disabled={pageNumber >= totalPages}
-          aria-label="Next PDF page"
+          aria-label={`Next ${format} page`}
           className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-35 transition-colors"
         >
           <ChevronRight className="w-4 h-4" />

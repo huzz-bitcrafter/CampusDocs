@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { DocumentItem } from '../../types/api';
-import { formatFileSize } from '../../utils/ragLogic';
+import { formatFileSize, sourceFormat } from '../../utils/ragLogic';
 
 interface DocumentGridProps {
   documents: DocumentItem[];
@@ -22,7 +22,7 @@ interface DocumentGridProps {
   onDelete: (doc: DocumentItem) => void;
 }
 
-function PdfGlyph({ failed }: { failed: boolean }) {
+function FileGlyph({ failed, format }: { failed: boolean; format: string }) {
   return (
     <svg width="46" height="54" viewBox="0 0 46 54" fill="none" aria-hidden="true">
       <path
@@ -39,7 +39,7 @@ function PdfGlyph({ failed }: { failed: boolean }) {
         fontWeight="700"
         fontFamily="JetBrains Mono, monospace"
       >
-        PDF
+        {format}
       </text>
     </svg>
   );
@@ -146,14 +146,14 @@ export function DocumentGrid({
                 {renderStatusBadge(doc)}
               </div>
 
-              {/* Centered PDF Icon (Matches Screenshot 2) */}
+              {/* File format */}
               <button
                 type="button"
                 onClick={() => (isUsable ? onOpenInChat(doc.id) : onViewDetails(doc))}
                 className="mx-auto my-2 hover:scale-[1.03] transition-transform"
                 aria-label={`Open ${doc.original_filename}`}
               >
-                <PdfGlyph failed={doc.status === 'failed'} />
+                <FileGlyph format={sourceFormat(doc)} failed={doc.status === 'failed'} />
               </button>
 
               {/* File Title & Metadata */}
@@ -249,7 +249,7 @@ export function DocumentGrid({
                       style={{ color: 'var(--status-error)' }}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      Delete PDF & Vectors
+                      Delete file & vectors
                     </button>
                   </div>
                 )}

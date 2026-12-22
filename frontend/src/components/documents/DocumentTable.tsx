@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Copy, Eye, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { DocumentItem } from '../../types/api';
-import { formatFileSize } from '../../utils/ragLogic';
+import { formatFileSize, sourceFormat } from '../../utils/ragLogic';
 import { renderStatusBadge } from './DocumentGrid';
 
 interface DocumentTableProps {
@@ -56,7 +56,7 @@ export function DocumentTable({
                   type="checkbox"
                   checked={allSelected}
                   onChange={(e) => onToggleAll(e.target.checked)}
-                  aria-label="Select all usable PDFs in table"
+                  aria-label="Select all usable sources in table"
                   className="w-4 h-4 accent-[var(--accent-primary)] rounded"
                 />
               </th>
@@ -99,7 +99,7 @@ export function DocumentTable({
                         }}
                         aria-hidden="true"
                       >
-                        PDF
+                        {sourceFormat(doc)}
                       </div>
                       <div className="min-w-0">
                         <button
@@ -110,7 +110,7 @@ export function DocumentTable({
                           {doc.original_filename}
                         </button>
                         <div className="text-[11.5px] text-[var(--text-muted)]">
-                          PDF · {doc.chunk_count > 0 ? `${doc.chunk_count} vectors` : '0 vectors'}
+                          {sourceFormat(doc)} · {doc.chunk_count > 0 ? `${doc.chunk_count} vectors` : '0 vectors'}
                         </div>
                       </div>
                     </div>
@@ -199,7 +199,7 @@ export function DocumentTable({
                             style={{ color: 'var(--status-error)' }}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            Delete PDF & Vectors
+                            Delete file & vectors
                           </button>
                         </div>
                       )}

@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
 } from 'lucide-react';
+import { sourceFormat } from '../../utils/ragLogic';
 import type { DocumentItem, Workspace } from '../../types/api';
 
 interface NotebookSourcesPanelProps {
@@ -71,8 +72,8 @@ export function NotebookSourcesPanel({
         <button
           type="button"
           onClick={onOpenUpload}
-          aria-label="Add PDF sources"
-          title="Add PDF sources"
+          aria-label="Add sources"
+          title="Add sources"
           className="w-8 h-8 rounded-full bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] flex items-center justify-center text-[var(--text-primary)] transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -153,8 +154,8 @@ export function NotebookSourcesPanel({
             type="search"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            placeholder="Filter workspace PDFs..."
-            aria-label="Filter workspace PDFs"
+            placeholder="Filter workspace sources..."
+            aria-label="Filter workspace sources"
             className="w-full h-9 rounded-xl bg-[var(--bg-tile)] pl-8 pr-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]"
           />
         </div>
@@ -184,16 +185,16 @@ export function NotebookSourcesPanel({
         </div>
       </div>
 
-      {/* Scrollable PDF Source Rows */}
+      {/* Source list */}
       <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-0.5">
         {filteredDocs.length === 0 ? (
           <div className="px-4 py-10 text-center">
             <p className="text-[13px] font-medium text-[var(--text-secondary)]">
-              {documents.length === 0 ? 'No PDFs in this workspace yet' : 'No matching PDFs'}
+              {documents.length === 0 ? 'No sources in this workspace yet' : 'No matching sources'}
             </p>
             <p className="text-[12px] text-[var(--text-muted)] mt-1 leading-relaxed">
               {documents.length === 0
-                ? 'Click Add sources above to upload syllabus PDFs or lecture notes.'
+                ? 'Add a PDF, text file or Markdown document.'
                 : 'Try clearing your filter term.'}
             </p>
           </div>
@@ -210,14 +211,14 @@ export function NotebookSourcesPanel({
                 key={doc.id}
                 className="group flex items-center gap-2.5 py-2 px-2.5 rounded-lg hover:bg-[var(--bg-tile)]/70 transition-colors"
               >
-                {/* Coral-red PDF Mini-Badge */}
+                {/* Source format */}
                 <button
                   type="button"
                   onClick={() => isUsable && onOpenDocumentInPdf(doc.id)}
                   disabled={!isUsable}
                   title={
                     isUsable
-                      ? `Inspect ${doc.original_filename} in Split PDF view`
+                      ? `Inspect ${doc.original_filename} in the viewer`
                       : doc.error_message || 'Document indexing'
                   }
                   className="shrink-0 flex items-center justify-center disabled:cursor-default"
@@ -234,7 +235,7 @@ export function NotebookSourcesPanel({
                             : 'bg-[#E46962]/18 text-[#D93025] dark:text-[#F28B82]'
                       }`}
                     >
-                      PDF
+                      {sourceFormat(doc)}
                     </span>
                   )}
                 </button>
@@ -260,7 +261,7 @@ export function NotebookSourcesPanel({
                     <p className="text-[11px] text-[var(--accent-sky)] truncate mt-0.5">
                       {doc.status === 'indexing'
                         ? `Indexing ${doc.indexing_progress ?? 55}%…`
-                        : 'Extracting PDF…'}
+                        : `Extracting ${sourceFormat(doc)}…`}
                     </p>
                   ) : isFailed ? (
                     <p
@@ -271,7 +272,7 @@ export function NotebookSourcesPanel({
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: 'var(--status-error)' }}
                       />
-                      {doc.error_code ?? 'PDF_FAILED'}
+                      {doc.error_code ?? 'EXTRACTION_FAILED'}
                     </p>
                   ) : isWarning ? (
                     <p
@@ -316,7 +317,7 @@ export function NotebookSourcesPanel({
       {/* Subtle Bottom Workspace Capacity Caption */}
       <div className="px-4 py-2.5 border-t border-[var(--border-hairline)] shrink-0 flex items-center justify-between text-[11.5px] text-[var(--text-muted)]">
         <span className="font-mono-code tabular-nums">
-          {documents.length} / {workspace.max_docs} workspace PDFs
+          {documents.length} / {workspace.max_docs} workspace sources
         </span>
         <span className="font-mono-code text-[10.5px] text-[var(--text-secondary)]">
           {selectedUsableCount} active

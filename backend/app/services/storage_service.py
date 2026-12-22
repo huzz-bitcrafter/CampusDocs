@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.services.text_ingestion import TEXT_SOURCE_TYPES, decode_text
 
 ALLOWED_COVER_MAGIC: dict[str, tuple[str, ...]] = {
     "image/png": (".png",),
@@ -45,6 +46,34 @@ class StorageService:
             )
         return candidate
 
+    def validate_and_store_document(
+        self,
+        workspace_id: uuid.UUID,
+        document_id: uuid.UUID,
+        filename: str,
+        content_type: str | None,
+        payload: bytes,
+    ) -> tuple[Path, str, str]:
+        suffix = Path(filename).suffix.lower()
+        if len(filename) > 255 or any(ord(ch) < 32 for ch in filename):
+            raise AppError("UNSUPPORTED_FILE_TYPE", "Choose a file name of up to 255 printable characters.", 400)
+        if suffix == ".pdf":
+            path, digest = self.validate_and_store_pdf(workspace_id, document_id, filename, content_type, payload)
+            return path, digest, "pdf"
+        if suffix not in TEXT_SOURCE_TYPES:
+            raise AppError("UNSUPPORTED_FILE_TYPE", "Upload a PDF, TXT or Markdown (.md) file.", 400)
+        mime = (content_type or "").split(";")[0].strip().lower()
+        allowed = {"", "application/octet-stream", "text/plain"}
+        if suffix == ".md":
+            allowed.update({"text/markdown", "text/x-markdown"})
+        if mime not in allowed:
+            raise AppError("UNSUPPORTED_FILE_TYPE", "File type does not match the text extension.", 400)
+        if len(payload) > self.settings.MAX_PDF_BYTES:
+            raise AppError("FILE_TOO_LARGE", "File exceeds the maximum upload size.", 413)
+        decode_text(payload)
+        path, digest = self._store_upload(workspace_id, document_id, suffix, payload)
+        return path, digest, TEXT_SOURCE_TYPES[suffix]
+
     def validate_and_store_pdf(
         self,
         workspace_id: uuid.UUID,
@@ -56,7 +85,7 @@ class StorageService:
         if not filename.lower().endswith(".pdf"):
             raise AppError(
                 code="UNSUPPORTED_FILE_TYPE",
-                message="Only PDF (.pdf) documents are supported in CampusDocs workspaces.",
+                message="A PDF document needs a .pdf extension.",
                 status_code=400,
                 details={"filename": filename},
             )
@@ -90,9 +119,14 @@ class StorageService:
                 details={"filename": filename},
             )
 
+        return self._store_upload(workspace_id, document_id, ".pdf", payload)
+
+    def _store_upload(
+        self, workspace_id: uuid.UUID, document_id: uuid.UUID, suffix: str, payload: bytes
+    ) -> tuple[Path, str]:
         sha256_hash = hashlib.sha256(payload).hexdigest()
         dest = self._safe_resolve(
-            self.uploads_dir, Path(str(workspace_id)) / f"{document_id}.pdf"
+            self.uploads_dir, Path(str(workspace_id)) / f"{document_id}{suffix}"
         )
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(payload)

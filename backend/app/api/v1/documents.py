@@ -1,4 +1,4 @@
-"""Workspace-scoped PDF upload, inspection, selection toggle, and deletion endpoints."""
+"""Workspace-scoped source upload, inspection, selection toggle, and deletion endpoints."""
 
 from __future__ import annotations
 
@@ -97,16 +97,15 @@ async def upload_documents(
                 UploadRejectionOut(
                     filename=filename,
                     error_code="WORKSPACE_LIMIT_REACHED",
-                    error_message=f"Workspace limit of {ws.max_docs} PDFs reached.",
+                    error_message=f"Workspace limit of {ws.max_docs} documents reached.",
                 )
             )
             continue
 
-        raw_bytes = await upload.read()
+        raw_bytes = await upload.read(settings.MAX_PDF_BYTES + 1)
         doc_id = uuid.uuid4()
-        stored_path: Path | None = None
         try:
-            stored_path, sha256_hash = storage.validate_and_store_pdf(
+            stored_path, sha256_hash, source_type = storage.validate_and_store_document(
                 workspace_id=ws.id,
                 document_id=doc_id,
                 filename=filename,
@@ -114,8 +113,6 @@ async def upload_documents(
                 payload=raw_bytes,
             )
         except AppError as exc:
-            if stored_path is not None:
-                storage.delete_file(stored_path)
             rejected.append(
                 UploadRejectionOut(
                     filename=filename,
@@ -129,6 +126,7 @@ async def upload_documents(
             id=doc_id,
             workspace_id=ws.id,
             original_filename=filename,
+            source_type=source_type,
             stored_path=str(stored_path),
             sha256_hash=sha256_hash,
             file_size_bytes=len(raw_bytes),
@@ -173,7 +171,7 @@ def toggle_document_selection(
 
 
 @router.get("/{did}/file")
-def stream_document_pdf(
+def stream_document_file(
     wid: uuid.UUID,
     did: uuid.UUID,
     user_id: uuid.UUID = Depends(get_current_user_id_stream),
@@ -181,17 +179,19 @@ def stream_document_pdf(
 ) -> FileResponse:
     doc = _require_workspace_document(wid, did, user_id, db)
     file_path = Path(doc.stored_path)
-    if not file_path.exists():
+    if not file_path.is_file():
         raise AppError(
             code="DOCUMENT_NOT_FOUND",
-            message="Stored PDF file is missing on disk.",
+            message="Stored source file is missing on disk.",
             status_code=404,
         )
+    pdf = doc.source_type == "pdf"
     return FileResponse(
         path=file_path,
-        media_type="application/pdf",
+        media_type="application/pdf" if pdf else "text/plain",
         filename=doc.original_filename,
-        content_disposition_type="inline",
+        content_disposition_type="inline" if pdf else "attachment",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
     )
 
 
