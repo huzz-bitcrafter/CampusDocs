@@ -39,6 +39,7 @@ import { AuthPage } from './pages/AuthPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { DocumentsManagerPage } from './pages/DocumentsManagerPage';
 import { WorkspacesHomePage } from './pages/WorkspacesHomePage';
+import type { SavedStudyNote } from './components/notebook/NotebookStudioPanel';
 import { NotebookStudioSection } from './components/notebook/NotebookStudioSection';
 
 export default function App() {
@@ -56,6 +57,7 @@ export default function App() {
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [notesByWorkspace, setNotesByWorkspace] = useState<Record<string, SavedStudyNote[]>>({});
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -234,6 +236,7 @@ export default function App() {
     setMediaArtifacts([]);
     setWorkspaces([]);
     setSpaces([]);
+    setNotesByWorkspace({});
     setQuota(null);
     setActiveWorkspaceId(null);
     setActiveConversationId(null);
@@ -347,6 +350,15 @@ export default function App() {
     await Promise.all([loadWorkspaceData(page.id), refreshDirectory()]).catch(reportError);
   };
 
+  const handleQuickCreate = async (payload: NewPage) => {
+    const version = session.current;
+    const page = await apiClient.createWorkspace(payload);
+    if (session.current !== version) return;
+    await openCreatedPage(page);
+    if (session.current !== version) return;
+    if (payload.page_type === 'document' && !payload.properties_json?.pending_source_url) setUploadOpen(true);
+  };
+
   const handleCreateWorkspace = async (payload: { name: string; subject_code: string; description: string }) => {
     const version = session.current;
     const created = await apiClient.createWorkspace({ ...payload, ...createTarget });
@@ -366,6 +378,11 @@ export default function App() {
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
     await apiClient.deleteWorkspace(workspaceId);
+    setNotesByWorkspace(previous => {
+      const remaining = { ...previous };
+      delete remaining[workspaceId];
+      return remaining;
+    });
     const remaining = await refreshDirectory();
     if (!remaining) return;
     if (activeWorkspaceId === workspaceId) {
@@ -524,7 +541,7 @@ export default function App() {
     );
     if (uploadedCount > 0) {
       addToast(
-        `${uploadedCount} ${uploadedCount === 1 ? 'PDF' : 'PDFs'} queued for PyMuPDF extraction & indexing`,
+        `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} queued for indexing`,
         'info'
       );
     }
@@ -757,6 +774,10 @@ export default function App() {
       {/* Primary View: Dashboard Home, Obsidian 3-Island Workspace, Legacy Split Workspace, OR Documents Manager */}
       {activeView === 'home' ? (
         <WorkspacesHomePage
+          spaces={spaces}
+          activeSpaceId={activeWorkspace.space_id ?? null}
+          onQuickCreate={handleQuickCreate}
+          onUpdatePage={actions.onUpdatePage}
           user={user}
           workspaces={workspaces}
           quota={quota}
@@ -798,6 +819,8 @@ export default function App() {
         />
       ) : activeView === 'notebook' ? (
         <NotebookStudioSection
+          notesByWorkspace={notesByWorkspace}
+          setNotesByWorkspace={setNotesByWorkspace}
           key={activeWorkspace.id}
           spaceName={spaces.find(space => space.id === activeWorkspace.space_id)?.name ?? 'Private'}
           onRenamePage={name => actions.onUpdatePage(activeWorkspace.id, { name })}
@@ -971,7 +994,7 @@ export default function App() {
         isAudioPlaying={audioPlayer.isPlaying}
       />
 
-      {/* Upload PDF Dropzone Modal */}
+      {/* Upload files */}
       <UploadDropzone
         isOpen={uploadOpen}
         onClose={() => setUploadOpen(false)}

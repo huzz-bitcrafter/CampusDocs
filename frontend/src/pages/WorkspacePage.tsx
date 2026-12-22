@@ -9,6 +9,7 @@ import type {
   VoiceState,
   Workspace,
 } from '../types/api';
+import { sourceFormat } from '../utils/ragLogic';
 import { ConversationSidebar } from '../components/layout/ConversationSidebar';
 import { TopHeaderBar } from '../components/layout/TopHeaderBar';
 import { PdfViewerPane } from '../components/viewer/PdfViewerPane';
@@ -107,6 +108,7 @@ export function WorkspacePage({
   );
   const { focus, mobileTab } = layout;
   const showSources = !compact && !layout.sourcesCollapsed && focus === 'split';
+  const viewerLabel = sourceFormat(activeDocument);
   const usableDocs = documents.filter(
     (d) => d.status === 'ready' || d.status === 'low_quality_warning'
   );
@@ -220,6 +222,7 @@ export function WorkspacePage({
         {compact ? (
           <>
             <PanelTabs
+              viewerLabel={viewerLabel}
               view="workspace"
               active={mobileTab}
               onChange={(tab) => update({ mobileTab: tab })}
@@ -237,9 +240,10 @@ export function WorkspacePage({
         ) : (
           <>
             <div className="flex items-center justify-end gap-2 px-3 py-1 border-b border-[var(--border-subtle)]">
-              <PanelFocusControls focus={focus} onFocus={(next) => update({ focus: next })} />
+              <PanelFocusControls viewerLabel={viewerLabel} focus={focus} onFocus={(next) => update({ focus: next })} />
             </div>
             <WorkspacePanels
+              viewerLabel={viewerLabel}
               layout={layout}
               onResize={(pdfWidthPct) => update({ pdfWidthPct })}
               pdf={pdf}

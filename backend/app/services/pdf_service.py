@@ -21,10 +21,14 @@ class ExtractedPageData:
 
 
 @dataclass
-class PdfExtractionOutput:
+class ExtractionOutput:
     page_count: int
     status: str  # "ready" | "low_quality_warning"
     pages: list[ExtractedPageData]
+
+
+# Public name retained for callers of PdfService.extract_pages.
+PdfExtractionOutput = ExtractionOutput
 
 
 def _strip_control_chars(text: str) -> str:
@@ -65,7 +69,7 @@ def _clean_page_text(raw: str, repeated_edges: set[str]) -> str:
 class PdfService:
     """Extracts and cleans PDF pages via PyMuPDF while preserving 1-based page numbers."""
 
-    def extract_pages(self, pdf_path: Path, filename: str) -> PdfExtractionOutput:
+    def extract_pages(self, pdf_path: Path, filename: str) -> ExtractionOutput:
         try:
             doc = pymupdf.open(str(pdf_path))
         except Exception as exc:
@@ -140,6 +144,6 @@ class PdfService:
                 )
 
             status = "low_quality_warning" if (sparse_pages / doc.page_count) > 0.30 else "ready"
-            return PdfExtractionOutput(page_count=doc.page_count, status=status, pages=pages_out)
+            return ExtractionOutput(page_count=doc.page_count, status=status, pages=pages_out)
         finally:
             doc.close()

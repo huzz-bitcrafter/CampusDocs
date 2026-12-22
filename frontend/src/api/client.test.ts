@@ -318,7 +318,7 @@ describe('apiClient live mode glue', () => {
     expect(html).toContain('28% saved');
   });
 
-  it('UploadDropzone displays .pdf without literal markdown backticks', () => {
+  it('UploadDropzone lists PDF, TXT and Markdown with the accepted extensions', () => {
     const html = renderToStaticMarkup(
       createElement(UploadDropzone, {
         isOpen: true,
@@ -338,7 +338,8 @@ describe('apiClient live mode glue', () => {
         onUploadComplete: () => {},
       })
     );
-    expect(html).toContain('PDF only (.pdf)');
+    expect(html).toContain('PDF (.pdf), UTF-8 text (.txt) or Markdown (.md)');
+    expect(html).toContain('accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown,text/x-markdown"');
     expect(html).not.toContain('`.pdf`');
   });
 

@@ -1,4 +1,4 @@
-"""Background PDF ingestion pipeline: extracting -> chunking -> embedding -> indexing."""
+"""Background source ingestion pipeline: extracting -> chunking -> embedding -> indexing."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from app.db.session import create_db_engine
 from app.services.chunking_service import ChunkingService
 from app.services.embedding_service import get_shared_embedding_service
 from app.services.pdf_service import PdfService
+from app.services.text_ingestion import TEXT_SOURCE_TYPES, extract_text_pages
 from app.services.vector_service import get_shared_vector_service
 
 logger = logging.getLogger("campusdocs.ingestion")
@@ -39,9 +40,13 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
         db.add(doc)
         db.commit()
 
-        pdf_svc = PdfService()
+        text_source = doc.source_type in TEXT_SOURCE_TYPES.values()
         try:
-            extraction = pdf_svc.extract_pages(Path(doc.stored_path), doc.original_filename)
+            path = Path(doc.stored_path)
+            if text_source:
+                extraction = extract_text_pages(path.read_bytes())
+            else:
+                extraction = PdfService().extract_pages(path, doc.original_filename)
         except AppError as exc:
             doc.status = "failed"
             doc.indexing_progress = 0
@@ -56,8 +61,8 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
             doc.status = "failed"
             doc.indexing_progress = 0
             doc.is_selected = False
-            doc.error_code = "PDF_EXTRACTION_FAILED"
-            doc.error_message = "Failed to extract text from uploaded PDF."
+            doc.error_code = "TEXT_EXTRACTION_FAILED" if text_source else "PDF_EXTRACTION_FAILED"
+            doc.error_message = "Failed to extract text from the uploaded document."
             db.add(doc)
             db.commit()
             return
@@ -79,6 +84,7 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
         db.add(doc)
         db.commit()
 
+        vectors = None
         try:
             chunks = ChunkingService().chunk_pages(
                 workspace_id=doc.workspace_id,
@@ -91,17 +97,18 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
                 db.add(doc)
                 db.commit()
 
-                embeddings = get_shared_embedding_service(
-                    model_name=settings.EMBEDDING_MODEL,
-                    batch_size=32,
-                ).embed_texts([c.text for c in chunks])
-
-                get_shared_vector_service(settings.chroma_root).upsert_chunks(
-                    ids=[c.chunk_id for c in chunks],
-                    documents=[c.text for c in chunks],
-                    embeddings=embeddings,
-                    metadatas=[c.to_metadata() for c in chunks],
-                )
+                embedder = get_shared_embedding_service(model_name=settings.EMBEDDING_MODEL, batch_size=32)
+                vectors = get_shared_vector_service(settings.chroma_root)
+                # Dense text files can exceed Chroma's maximum upsert batch.
+                for start in range(0, len(chunks), 512):
+                    batch = chunks[start:start + 512]
+                    texts = [chunk.text for chunk in batch]
+                    vectors.upsert_chunks(
+                        ids=[chunk.chunk_id for chunk in batch],
+                        documents=texts,
+                        embeddings=embedder.embed_texts(texts),
+                        metadatas=[{**chunk.to_metadata(), "source_type": doc.source_type} for chunk in batch],
+                    )
 
             doc.status = extraction.status
             doc.indexing_progress = 100
@@ -112,6 +119,17 @@ def process_document_ingestion(doc_id: uuid.UUID, settings: Settings) -> None:
             db.commit()
         except Exception:
             logger.exception("Unexpected failure indexing document_id=%s", doc_id)
+            db.rollback()
+            if vectors is not None:
+                try:
+                    vectors.delete_document_chunks(doc_id)
+                except Exception:
+                    logger.exception("Unable to remove partial vectors for document_id=%s", doc_id)
+            # The page or source may have been removed during embedding.
+            doc = db.get(Document, doc_id)
+            if doc is None:
+                return
+            doc.chunk_count = 0
             doc.status = "failed"
             doc.indexing_progress = 0
             doc.is_selected = False

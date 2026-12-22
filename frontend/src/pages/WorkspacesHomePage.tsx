@@ -19,7 +19,8 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import type { QuotaSnapshot, User, Workspace } from '../types/api';
+import { ConfirmPageDelete, HomeOverview } from '../components/home/HomeOverview';
+import type { NewPage, Space, QuotaSnapshot, User, Workspace } from '../types/api';
 import type { ThemeMode } from '../hooks/useTheme';
 import { BrandLogo } from '../components/common/BrandLogo';
 import {
@@ -32,6 +33,10 @@ type DashboardTab = 'all' | 'mine' | 'featured' | 'archives';
 type SortMode = 'recent' | 'sources' | 'alpha';
 
 interface WorkspacesHomePageProps {
+  spaces: Space[];
+  activeSpaceId: string | null;
+  onQuickCreate: (page: NewPage) => Promise<void>;
+  onUpdatePage: (id: string, changes: Partial<Workspace>) => Promise<void>;
   user: User;
   workspaces: Workspace[];
   quota: QuotaSnapshot | null;
@@ -68,6 +73,10 @@ function publisherMonogram(publisher = 'CD'): { label: string; bg: string; fg: s
 }
 
 export function WorkspacesHomePage({
+  spaces,
+  activeSpaceId,
+  onQuickCreate,
+  onUpdatePage,
   user,
   workspaces,
   quota,
@@ -82,6 +91,7 @@ export function WorkspacesHomePage({
   onLogout,
   onNotify,
 }: WorkspacesHomePageProps) {
+  const [deleting, setDeleting] = useState<Workspace | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -150,7 +160,8 @@ export function WorkspacesHomePage({
     onNotify(label, 'info');
   };
 
-  const resolveTargetWorkspaceId = (ws: Workspace) => ws.linked_workspace_id || ws.id;
+  const resolveTargetWorkspaceId = (ws: Workspace) =>
+    workspaces.find(page => page.id === ws.linked_workspace_id)?.id ?? ws.id;
 
   return (
     <div
@@ -497,6 +508,19 @@ export function WorkspacesHomePage({
 
       {/* Main Content Container */}
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-6 pb-14 space-y-10">
+        {activeTab === 'all' && !normalizedQuery && (
+          <HomeOverview
+            name={user.full_name}
+            spaces={spaces}
+            activeSpaceId={activeSpaceId}
+            workspaces={workspaces}
+            onQuickCreate={onQuickCreate}
+            onOpenWorkspace={onOpenWorkspace}
+            onRename={page => onCustomizeWorkspace(page, true)}
+            onUpdatePage={onUpdatePage}
+            onDelete={setDeleting}
+          />
+        )}
         {/* SECTION 1: Featured workspaces */}
         {showFeaturedSection && featuredWorkspaces.length > 0 && (
           <section aria-labelledby="featured-workspaces-heading">
@@ -816,7 +840,7 @@ export function WorkspacesHomePage({
                                 role="menuitem"
                                 onClick={() => {
                                   setOpenCardMenuId(null);
-                                  void onDeleteWorkspace(ws.id);
+                                  setDeleting(ws);
                                 }}
                                 className="w-full px-3.5 py-2 text-[13px] text-[var(--status-error)] hover:bg-[var(--bg-tile)] flex items-center gap-2.5 text-left"
                               >
@@ -904,7 +928,7 @@ export function WorkspacesHomePage({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void onDeleteWorkspace(ws.id);
+                          setDeleting(ws);
                         }}
                         aria-label={`Delete ${ws.name}`}
                         className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-tile)]"
@@ -919,6 +943,9 @@ export function WorkspacesHomePage({
           </section>
         )}
       </main>
+      {deleting && (
+        <ConfirmPageDelete page={deleting} onClose={() => setDeleting(null)} onDelete={onDeleteWorkspace} />
+      )}
     </div>
   );
 }

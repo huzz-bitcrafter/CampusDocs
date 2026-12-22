@@ -20,11 +20,13 @@ import type { OverviewPlayer } from '../../hooks/useAudioOverviews';
 import { WorkspaceTactileIcon } from '../dashboard/WorkspaceArtwork';
 import { NavigationDialog, navigateMenu } from '../layout/NavigationDialog';
 import { PanelFocusControls, PanelTabs, useWorkspaceLayout, WorkspacePanels } from '../layout/WorkspacePanels';
+import { sourceFormat } from '../../utils/ragLogic';
 import { BrandLogo } from '../common/BrandLogo';
 import { DashboardSettingsPopover } from '../dashboard/DashboardSettingsPopover';
 import { PdfViewerPane } from '../viewer/PdfViewerPane';
 import { NotebookSourcesPanel } from './NotebookSourcesPanel';
 import { NotebookChatPanel } from './NotebookChatPanel';
+import { PageStart } from './PageStart';
 import { NotebookStudioPanel, type SavedStudyNote } from './NotebookStudioPanel';
 
 type PageAction = 'star' | 'lock' | 'move' | 'duplicate' | 'export' | 'delete' | 'due' | 'properties';
@@ -32,6 +34,8 @@ type PageAction = 'star' | 'lock' | 'move' | 'duplicate' | 'export' | 'delete' |
 interface NotebookStudioSectionProps {
   spaceName?: string;
   onRenamePage: (name: string) => Promise<void>;
+  notesByWorkspace: Record<string, SavedStudyNote[]>;
+  setNotesByWorkspace: React.Dispatch<React.SetStateAction<Record<string, SavedStudyNote[]>>>;
   onPageAction: (action: PageAction) => void;
   user: User;
   theme: ThemeMode;
@@ -236,6 +240,8 @@ export function NotebookStudioSection({
   spaceName,
   onRenamePage,
   onPageAction,
+  notesByWorkspace,
+  setNotesByWorkspace,
   user,
   theme,
   onToggleTheme,
@@ -300,7 +306,6 @@ export function NotebookStudioSection({
 
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const [notesByWorkspace, setNotesByWorkspace] = useState<Record<string, SavedStudyNote[]>>({});
   const workspaceNotes = notesByWorkspace[activeWorkspace.id] ?? [];
 
   const quotaNearLimit =
@@ -354,7 +359,7 @@ export function NotebookStudioSection({
     const templates: Record<SavedStudyNote['kind'], { title: string; content: string }> = {
       note: {
         title: `${activeWorkspace.subject_code} Revision Note`,
-        content: `Key concepts captured from ${activeSourceCount} active PDFs in ${activeWorkspace.name}. Review citations before exam viva.`,
+        content: `Key concepts captured from ${activeSourceCount} active sources in ${activeWorkspace.name}. Review citations before exam viva.`,
       },
       study_guide: {
         title: `${activeWorkspace.subject_code} Exam Study Guide`,
@@ -363,11 +368,11 @@ export function NotebookStudioSection({
             ? '1. TCP Tahoe vs Reno congestion window resets (Unit3_TCP.pdf p.7)\n2. AIMD additive increase (+1 MSS/RTT) & multiplicative decrease (cwnd/2)\n3. Dijkstra Link-State shortest-path tree relaxation (Unit4_Routing.pdf p.4)'
             : activeWorkspace.subject_code === 'CS304'
               ? '1. 3NF vs BCNF decomposition criteria (DBMS_Normalization.pdf p.4)\n2. ACID atomicity & write-ahead logging recovery\n3. Strict 2PL lock retention until commit'
-              : `Structured revision outline compiled from ${activeSourceCount} active PDF sources in ${activeWorkspace.name}.`,
+              : `Structured revision outline compiled from ${activeSourceCount} active sources in ${activeWorkspace.name}.`,
       },
       briefing_doc: {
         title: `${activeWorkspace.name} — Briefing Doc`,
-        content: `Executive overview synthesizing core theorems, algorithmic tradeoffs, and definitions across your ${activeSourceCount} selected ${activeWorkspace.subject_code} PDFs.`,
+        content: `Executive overview synthesizing core theorems, algorithmic tradeoffs, and definitions across your ${activeSourceCount} selected ${activeWorkspace.subject_code} sources.`,
       },
       faq: {
         title: `${activeWorkspace.subject_code} High-Yield Exam FAQ`,
@@ -405,6 +410,7 @@ export function NotebookStudioSection({
 
   const nonFeaturedWorkspaces = workspaces.filter((w) => !w.is_featured);
 
+  const viewerLabel = sourceFormat(activeDocument);
   const parent = workspaces.find((ws) => ws.id === activeWorkspace.parent_id);
   const breadcrumb = [spaceName || 'Private', parent?.name].filter(Boolean).join(' / ');
   const sources = (
@@ -446,14 +452,14 @@ export function NotebookStudioSection({
         <div className="flex items-center gap-2 min-w-0">
           <Columns2 className="w-4 h-4 text-[var(--accent-sky)] shrink-0" />
           <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
-            {activeDocument ? activeDocument.original_filename : 'Source PDF Viewer'}
+            {activeDocument ? activeDocument.original_filename : 'Source viewer'}
           </span>
         </div>
         <button
           type="button"
           onClick={() => update(compact ? { mobileTab: 'chat' } : { splitPdfOpen: false, focus: 'split' })}
-          aria-label="Close Split PDF pane"
-          title="Close Split PDF pane"
+          aria-label={`Close Split ${viewerLabel} pane`}
+          title={`Close Split ${viewerLabel} pane`}
           className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)] transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
@@ -646,7 +652,7 @@ export function NotebookStudioSection({
 
           {!compact && (
             <>
-              <PanelFocusControls focus={focus} onFocus={(next) => update({ focus: next })} />
+              <PanelFocusControls viewerLabel={viewerLabel} focus={focus} onFocus={(next) => update({ focus: next })} />
               <button
                 type="button"
                 onClick={handleToggleSplitPdf}
@@ -654,7 +660,7 @@ export function NotebookStudioSection({
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-medium whitespace-nowrap bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border-[var(--border-subtle)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-sky)]"
               >
                 <Columns2 className="w-3.5 h-3.5" />
-                Split PDF
+                Split {viewerLabel}
               </button>
             </>
           )}
@@ -736,10 +742,13 @@ export function NotebookStudioSection({
           </button>
         </div>
       </header>
+      <PageStart page={activeWorkspace} hasSources={documents.length > 0}
+        onUpload={onOpenUpload} onEdit={() => onPageAction('properties')} />
 
       {compact ? (
         <>
           <PanelTabs
+            viewerLabel={viewerLabel}
             view="notebook"
             active={mobileTab}
             onChange={(tab) => update({ mobileTab: tab })}
@@ -758,6 +767,7 @@ export function NotebookStudioSection({
         <div className="flex flex-1 min-h-0 gap-3 px-3 pb-3 overflow-hidden">
           {focus === 'split' && sources}
           <WorkspacePanels
+            viewerLabel={viewerLabel}
             layout={layout}
             onResize={(pdfWidthPct) => update({ pdfWidthPct })}
             pdf={pdf}

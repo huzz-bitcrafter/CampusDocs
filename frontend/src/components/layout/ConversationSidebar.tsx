@@ -192,8 +192,8 @@ export function ConversationSidebar({
           <button
             type="button"
             onClick={onOpenUpload}
-            aria-label="Add PDF source"
-            title="Upload PDF to this workspace"
+            aria-label="Add source"
+            title="Upload a PDF, text or Markdown file"
             className="text-[11px] font-semibold text-[var(--accent-sky)] hover:underline"
           >
             + Add
@@ -203,7 +203,7 @@ export function ConversationSidebar({
         <div className="overflow-y-auto px-2 py-1.5 space-y-1">
           {documents.length === 0 ? (
             <p className="text-[12px] text-[var(--text-muted)] px-2 py-2 text-center">
-              No PDFs uploaded yet.
+              No sources uploaded yet.
             </p>
           ) : (
             documents.map((doc) => {
@@ -238,7 +238,7 @@ export function ConversationSidebar({
                     title={
                       doc.error_message
                         ? `${doc.original_filename} — ${doc.error_message}`
-                        : `Open ${doc.original_filename} in PDF viewer`
+                        : `Open ${doc.original_filename} in the viewer`
                     }
                     className="flex-1 min-w-0 flex items-center justify-between gap-1.5 text-left disabled:cursor-not-allowed"
                   >

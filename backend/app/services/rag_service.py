@@ -34,7 +34,7 @@ from app.services.vector_service import (
 logger = logging.getLogger("campusdocs.rag")
 
 INSUFFICIENT_EVIDENCE_MESSAGE = (
-    "Not covered in your selected workspace PDFs. CampusDocs found insufficient supporting "
+    "Not covered in your selected workspace sources. CampusDocs found insufficient supporting "
     "evidence in the active sources to answer this question without speculating."
 )
 
@@ -268,8 +268,8 @@ class RagService:
             raise AppError(
                 code="NO_ACTIVE_SOURCES",
                 message=(
-                    "No active PDF sources are selected in this workspace. "
-                    "Select at least one indexed PDF to run a grounded query."
+                    "No active sources are selected in this workspace. "
+                    "Select at least one indexed source to run a grounded query."
                 ),
                 status_code=400,
             )

@@ -449,7 +449,7 @@ def prepare_recording(
         else:
             script, citations = generate()
         if check_selection and check_selection() != source_key:
-            raise AppError("VALIDATION_ERROR", "Selected PDFs changed. Request a new overview.", 409)
+            raise AppError("VALIDATION_ERROR", "Selected sources changed. Request a new overview.", 409)
         artifact = MediaArtifact(
             id=uuid.uuid4(),
             workspace_id=workspace_id,

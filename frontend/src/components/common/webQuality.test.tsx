@@ -83,7 +83,7 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
     expect(html).not.toContain('**Fast Recovery**');
   });
 
-  it('NotebookChatPanel uses singular "1 PDF" grammar while retrieving', () => {
+  it('NotebookChatPanel uses singular "1 source" grammar for mixed file types', () => {
     const html = renderToStaticMarkup(
       <NotebookChatPanel
         workspace={WORKSPACE}
@@ -110,8 +110,8 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
         onDismissRateLimit={vi.fn()}
       />
     );
-    expect(html).toContain('from 1 PDF…');
-    expect(html).not.toContain('1 PDFs');
+    expect(html).toContain('from 1 source…');
+    expect(html).not.toContain('1 sources');
   });
 
   it('AuthPage provides <main> landmark and email/password autocomplete hints', () => {

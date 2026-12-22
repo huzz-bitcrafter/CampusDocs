@@ -92,18 +92,19 @@ export function useWorkspaceLayout(view: View, userId: string, workspaceId: stri
 }
 
 export function PanelTabs({
-  view, active, onChange, sourceCount,
+  view, active, onChange, sourceCount, viewerLabel = 'PDF',
 }: {
   view: View;
   active: Tab;
   onChange: (tab: Tab) => void;
   sourceCount: number;
+  viewerLabel?: string;
 }) {
   const tabs: Tab[] = view === 'notebook' ? ['sources', 'chat', 'pdf', 'studio'] : ['sources', 'pdf', 'chat'];
   const labels = {
     sources: view === 'notebook' ? 'Sources' : `Sources (${sourceCount})`,
     chat: 'Chat',
-    pdf: view === 'notebook' ? 'PDF' : 'PDF Viewer',
+    pdf: view === 'notebook' ? viewerLabel : `${viewerLabel} Viewer`,
     studio: 'Studio',
   };
   const icons = { sources: BookOpen, chat: MessageSquare, pdf: FileText, studio: Film };
@@ -149,12 +150,14 @@ export function PanelTabs({
 export function PanelFocusControls({
   focus,
   onFocus,
+  viewerLabel = 'PDF',
 }: {
+  viewerLabel?: string;
   focus: Focus;
   onFocus: (focus: Focus) => void;
 }) {
   const choices = [
-    { pane: 'pdf', label: 'Maximize PDF viewer', Icon: PanelLeft },
+    { pane: 'pdf', label: `Maximize ${viewerLabel} viewer`, Icon: PanelLeft },
     { pane: 'chat', label: 'Maximize chat', Icon: PanelRight },
   ] as const;
   return (
@@ -194,7 +197,9 @@ export function WorkspacePanels({
   onResize,
   pdf,
   chat,
+  viewerLabel = 'PDF',
 }: {
+  viewerLabel?: string;
   layout: Layout;
   onResize: (percent: number) => void;
   pdf: ReactNode;
@@ -220,11 +225,11 @@ export function WorkspacePanels({
           role="separator"
           tabIndex={0}
           aria-orientation="vertical"
-          aria-label="Resize PDF viewer and chat panels"
+          aria-label={`Resize ${viewerLabel} viewer and chat panels`}
           aria-valuenow={percent}
           aria-valuemin={min}
           aria-valuemax={max}
-          aria-valuetext={`PDF ${percent}%, chat ${100 - percent}%`}
+          aria-valuetext={`${viewerLabel} ${percent}%, chat ${100 - percent}%`}
           title="Drag or use arrow keys to resize. Double-click to reset."
           onPointerDown={(event) => {
             if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);

@@ -287,7 +287,7 @@ def validate_and_normalize_storyboard(
         {
             "slide_number": len(normalized_slides) + 1,
             "title": "Source Attribution",
-            "subtitle": f"Verified across {len(pages_by_file)} active workspace PDFs",
+            "subtitle": f"Verified across {len(pages_by_file)} active workspace sources",
             "bullets": attribution_bullets,
             "caption": "Every slide is grounded in cited active course materials.",
             "narration_script": clean_narration_text(attribution_narration),
@@ -453,7 +453,7 @@ class ExplainerVideoService:
                 raise AppError(
                     code="MEDIA_GENERATION_FAILED",
                     message=(
-                        "Insufficient evidence in selected workspace PDFs to generate "
+                        "Insufficient evidence in selected workspace sources to generate "
                         "a source-grounded explainer video on this topic."
                     ),
                     status_code=422,

@@ -64,7 +64,7 @@ describe('workspace navigation', () => {
     );
     for (const label of ['Primary navigation', 'Switch workspace', 'Files', 'Starred', 'Classes', 'Private',
       'Add a page to Private', 'Create space', 'Page actions for Optics', 'Open Physics', 'Workspaces Home',
-      'Notebook 3-Pane Studio (1 active source)', 'Split PDF Workspace', 'Documents Manager', 'Upload PDFs',
+      'Notebook 3-Pane Studio (1 active source)', 'Split PDF Workspace', 'Documents Manager', 'Upload files',
       'Explainer Video Studio', 'Help and Diagnostics', 'Settings', 'Sign out']) {
       expect(html).toContain(`aria-label="${label}"`);
     }

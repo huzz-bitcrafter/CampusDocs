@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, chat, documents, files, health, media, spaces, workspaces
+from app.api.v1 import auth, chat, documents, files, health, home, media, spaces, workspaces
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(spaces.router)
 api_v1_router.include_router(files.router)
+api_v1_router.include_router(home.router)
 api_v1_router.include_router(workspaces.router)
 api_v1_router.include_router(documents.router)
 api_v1_router.include_router(chat.router)

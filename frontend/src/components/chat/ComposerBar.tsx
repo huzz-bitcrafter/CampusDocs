@@ -126,9 +126,9 @@ export function ComposerBar({
             placeholder={
               voiceState === 'thinking'
                 ? 'Searching workspace sources…'
-                : 'Ask any question about your workspace PDFs...'
+                : 'Ask any question about your workspace sources...'
             }
-            aria-label="Ask any question about your workspace PDFs"
+            aria-label="Ask any question about your workspace sources"
             disabled={isSubmitting}
             className="flex-1 min-w-0 bg-transparent text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none py-1"
           />
@@ -204,7 +204,7 @@ export function ComposerBar({
       </form>
 
       <p className="text-[11px] text-[var(--text-muted)] text-center mt-2">
-        Answers strictly grounded in selected workspace PDFs. Always verify citations.
+        Answers strictly grounded in selected workspace sources. Always verify citations.
       </p>
     </div>
   );

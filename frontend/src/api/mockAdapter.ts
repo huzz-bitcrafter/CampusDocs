@@ -1,3 +1,4 @@
+import { textPages } from './mockText';
 import {
   CampusDocsApiError,
   type AudioOverviewPayload,
@@ -22,6 +23,7 @@ import {
   type Space,
   type SpacePatch,
   type ProfilePatch,
+  type HomeSummary,
   type LibraryFile,
   type FileFilters,
 } from '../types/api';
@@ -29,7 +31,7 @@ import {
   buildQueryCacheKey,
   countActiveSelectedSources,
   isLikelyOutOfScopeQuery,
-  validatePdfUploadCandidate,
+  validateUploadCandidate,
 } from '../utils/ragLogic';
 import {
   DEMO_USER,
@@ -280,6 +282,16 @@ export const mockAdapter = {
     return { ...currentUser };
   },
 
+  async getHomeSummary(): Promise<HomeSummary> {
+    const recent = workspaces.filter(w => w.last_opened_at)
+      .sort((a, b) => Date.parse(b.last_opened_at!) - Date.parse(a.last_opened_at!) || a.id.localeCompare(b.id))
+      .slice(0, 10).map(w => ({ ...w }));
+    return { recent, counts: {
+      pages: workspaces.length, spaces: spaces.length,
+      files: documents.filter(d => workspaces.some(w => w.id === d.workspace_id)).length,
+    } };
+  },
+
   async getSpaces(): Promise<Space[]> {
     return spaces.map(s => ({ ...s })).sort((a, b) => a.sort_order - b.sort_order);
   },
@@ -355,14 +367,14 @@ export const mockAdapter = {
     for (const doc of documents) {
       const workspace = workspaces.find(w => w.id === doc.workspace_id);
       if (!workspace) continue;
-      if (filters.source_type && filters.source_type !== 'all' && filters.source_type !== 'pdf') continue;
+      if (filters.source_type && filters.source_type !== 'all' && filters.source_type !== (doc.source_type ?? 'pdf')) continue;
       const day = doc.created_at.slice(0, 10);
       if ((filters.from_date && day < filters.from_date) || (filters.to_date && day > filters.to_date)) continue;
       const status = ['pending', 'extracting', 'indexing'].includes(doc.status) ? 'processing'
         : doc.status === 'low_quality_warning' ? 'ready' : doc.status;
       if (filters.status && filters.status !== 'all' && filters.status !== status) continue;
       if (filters.q && !(doc.original_filename + ' ' + workspace.name).toLowerCase().includes(filters.q.toLowerCase())) continue;
-      result.push({ ...doc, workspace_name: workspace.name, display_name: null, source_type: 'pdf', source_url: null });
+      result.push({ ...doc, workspace_name: workspace.name, display_name: doc.display_name ?? null, source_type: doc.source_type ?? 'pdf', source_url: doc.source_url ?? null });
     }
     return result;
   },
@@ -388,7 +400,7 @@ export const mockAdapter = {
       user_id: currentUser?.id ?? DEMO_USER.id,
       name: payload.name.trim(),
       subject_code: payload.subject_code.trim().toUpperCase() || 'SUB101',
-      description: payload.description?.trim() || 'Subject-specific academic PDF workspace.',
+      description: payload.description?.trim() || 'Subject-specific academic workspace.',
       doc_count: 0,
       max_docs: 50,
       icon: icons[workspaces.length % icons.length],
@@ -497,13 +509,16 @@ export const mockAdapter = {
     for (const file of files) {
       if (simulatedFailureCode) {
         const failedMessages: Record<DocumentErrorCode, string> = {
+          INVALID_TEXT: 'Use a UTF-8 text file without binary data.',
+          TEXT_EMPTY: 'The text file has no content.',
+          TEXT_EXTRACTION_FAILED: 'Could not read this text file.',
           PDF_ENCRYPTED: 'This PDF is password-protected. Please upload an unlocked copy.',
           PDF_SCANNED_NO_TEXT:
             'Image-only scanned PDF detected (0 selectable text characters). OCR is not enabled in MVP.',
           PDF_EMPTY: 'The uploaded PDF contains 0 extractable pages or is empty.',
-          UNSUPPORTED_FILE_TYPE: 'Only PDF (.pdf) documents are supported in CampusDocs workspaces.',
-          FILE_TOO_LARGE: 'File exceeds the 25 MB maximum upload size per PDF.',
-          WORKSPACE_LIMIT_REACHED: 'Workspace limit of 50 PDFs reached.',
+          UNSUPPORTED_FILE_TYPE: 'Choose a PDF, TXT or Markdown file.',
+          FILE_TOO_LARGE: 'File exceeds the 25 MB maximum upload size per file.',
+          WORKSPACE_LIMIT_REACHED: 'Workspace limit of 50 files reached.',
         };
         const failedDoc: DocumentItem = {
           id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -529,7 +544,7 @@ export const mockAdapter = {
         continue;
       }
 
-      const check = validatePdfUploadCandidate(file, count);
+      const check = validateUploadCandidate(file, count);
       if (!check.valid && check.errorCode && check.errorMessage) {
         rejected.push({
           filename: file.name,
@@ -540,10 +555,31 @@ export const mockAdapter = {
       }
 
       const docId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const estimatedPages = Math.max(4, Math.min(36, Math.round(file.size / 140_000) || 10));
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      const sourceType = extension === 'md' ? 'markdown' : extension === 'txt' ? 'text' : 'pdf';
+      let pages: DocumentPageContent[] | undefined;
+      if (sourceType !== 'pdf') {
+        try {
+          const data = await file.arrayBuffer();
+          if (new TextDecoder().decode(data.slice(0, 1024)).trimStart().startsWith('%PDF-')) {
+            rejected.push({ filename: file.name, error_code: 'UNSUPPORTED_FILE_TYPE', error_message: 'Use the PDF extension for PDF files.' });
+            continue;
+          }
+          pages = textPages(data, docId, file.name);
+        } catch {
+          rejected.push({ filename: file.name, error_code: 'INVALID_TEXT', error_message: 'Choose UTF-8 text without binary data.' });
+          continue;
+        }
+        if (!pages.length) {
+          rejected.push({ filename: file.name, error_code: 'TEXT_EMPTY', error_message: 'The text file has no content.' });
+          continue;
+        }
+      }
+      const estimatedPages = pages?.length ?? Math.max(4, Math.min(36, Math.round(file.size / 140_000) || 10));
       const newDoc: DocumentItem = {
         id: docId,
         workspace_id: workspaceId,
+        source_type: sourceType,
         original_filename: file.name,
         file_size_bytes: file.size,
         page_count: estimatedPages,
@@ -558,7 +594,7 @@ export const mockAdapter = {
       };
       uploads.set(docId, file);
       documents = [newDoc, ...documents];
-      documentPages[docId] = Array.from({ length: Math.min(4, estimatedPages) }, (_, i) =>
+      documentPages[docId] = pages ?? Array.from({ length: Math.min(4, estimatedPages) }, (_, i) =>
         makeFallbackPage(newDoc, i + 1)
       );
       uploaded.push({ ...newDoc });
@@ -699,7 +735,7 @@ export const mockAdapter = {
         {
           code: 'NO_ACTIVE_SOURCES',
           message:
-            'No active PDF sources are selected in this workspace. Check at least one indexed PDF to run a grounded query.',
+            'No active sources are selected in this workspace. Check at least one indexed source to run a grounded query.',
         },
         400
       );
@@ -764,7 +800,7 @@ export const mockAdapter = {
       insufficient = true;
       citations = [];
       answerText =
-        'Not covered in your selected workspace PDFs. CampusDocs searched your active subject sources and found insufficient evidence (similarity below threshold) to answer this question without speculating outside your uploaded notes.';
+        'Not covered in your selected workspace sources. CampusDocs searched your active subject sources and found insufficient evidence (similarity below threshold) to answer this question without speculating outside your uploaded notes.';
     } else {
       const hits = retrieveMockChunks(
         workspaceId,
@@ -780,7 +816,7 @@ export const mockAdapter = {
         insufficient = true;
         citations = [];
         answerText =
-          'Not covered in your selected workspace PDFs. None of your currently checked PDFs contain sufficient passages matching this query. Try enabling additional workspace documents or asking about topics covered in your lecture notes.';
+          'Not covered in your selected workspace sources. None of your currently checked sources contain sufficient passages matching this query. Try enabling additional workspace documents or asking about topics covered in your lecture notes.';
       } else {
         citations = hits.map((h, i) => ({
           index: i + 1,
@@ -804,9 +840,9 @@ export const mockAdapter = {
             hits[1]
               ? `\n• Cross-Document Link: ${hits[1].doc.original_filename} (p. ${hits[1].page.page_number}) highlights ${hits[1].page.section_title} [2]`
               : ''
-          }\n• Verification: Click any inline citation chip above to jump straight to the source paragraph in your PDF viewer.`;
+          }\n• Verification: Click any inline citation chip above to jump straight to the source paragraph in the source viewer.`;
         } else {
-          answerText = `Grounded in your active workspace PDFs:\n\n${hits[0].excerpt} [1]${
+          answerText = `Grounded in your workspace sources\n\n${hits[0].excerpt} [1]${
             hits[1]
               ? `\n\nAdditionally, ${hits[1].doc.original_filename} (p. ${hits[1].page.page_number}) explains: ${hits[1].excerpt} [2]`
               : ''
@@ -865,7 +901,7 @@ export const mockAdapter = {
     writable(workspaceId, true);
     const sources = documents.filter(d => d.workspace_id === workspaceId && d.is_selected &&
       (d.status === 'ready' || d.status === 'low_quality_warning'));
-    if (!sources.length) throw new Error('Select at least one indexed PDF.');
+    if (!sources.length) throw new Error('Select at least one indexed source.');
     const names = sources.slice(0, 3).map(d => d.original_filename.replace(/\.pdf$/i, '').replace(/_/g, ' '));
     return {
       artifact_id: `demo_${Date.now()}`,
@@ -950,7 +986,7 @@ export const mockAdapter = {
       throw new CampusDocsApiError(
         {
           code: 'NO_ACTIVE_SOURCES',
-          message: 'Select at least one indexed PDF before generating a source-grounded explainer video.',
+          message: 'Select at least one indexed source before generating a source-grounded explainer video.',
         },
         400
       );

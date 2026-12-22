@@ -10,7 +10,7 @@ export function SelectionQuickBar({ top, left, onAction }: SelectionQuickBarProp
   return (
     <div
       role="toolbar"
-      aria-label="Selected PDF text actions"
+      aria-label="Selected text actions"
       className="absolute z-30 -translate-x-1/2 flex items-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-[12px] font-semibold"
       style={{
         top: `${Math.max(12, top)}px`,

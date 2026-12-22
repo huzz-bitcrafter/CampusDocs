@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { AlertCircle, CheckCircle2, FileUp, ShieldAlert, UploadCloud, X } from 'lucide-react';
 import { apiClient } from '../../api/client';
-import type { DocumentErrorCode, UploadRejection, Workspace } from '../../types/api';
-import { MAX_WORKSPACE_DOCS, validatePdfUploadCandidate } from '../../utils/ragLogic';
+import { CampusDocsApiError, type DocumentErrorCode, type UploadRejection, type Workspace } from '../../types/api';
+import { MAX_WORKSPACE_DOCS, validateUploadCandidate } from '../../utils/ragLogic';
 
 interface UploadDropzoneProps {
   isOpen: boolean;
@@ -19,6 +19,7 @@ export function UploadDropzone({
   currentDocCount,
   onUploadComplete,
 }: UploadDropzoneProps) {
+  const [uploadError, setUploadError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [rejections, setRejections] = useState<UploadRejection[]>([]);
@@ -27,6 +28,7 @@ export function UploadDropzone({
   useEffect(() => {
     if (!isOpen) {
       setRejections([]);
+      setUploadError('');
       return;
     }
     const onKey = (e: KeyboardEvent) => {
@@ -42,7 +44,8 @@ export function UploadDropzone({
     fileList: File[],
     simulatedFailure?: DocumentErrorCode | null
   ) => {
-    if (fileList.length === 0) return;
+    if (uploading || fileList.length === 0) return;
+    setUploadError('');
     setUploading(true);
     setRejections([]);
 
@@ -55,7 +58,7 @@ export function UploadDropzone({
         validFiles.push(file);
         continue;
       }
-      const res = validatePdfUploadCandidate(file, runningCount);
+      const res = validateUploadCandidate(file, runningCount);
       if (!res.valid && res.errorCode && res.errorMessage) {
         clientRejections.push({
           filename: file.name,
@@ -82,6 +85,11 @@ export function UploadDropzone({
       if (allRejections.length === 0 && serverUploaded > 0) {
         onClose();
       }
+    } catch (error) {
+      setRejections(clientRejections);
+      setUploadError(error instanceof CampusDocsApiError
+        ? error.message
+        : 'Upload failed. Check your connection and try again.');
     } finally {
       setUploading(false);
     }
@@ -109,14 +117,14 @@ export function UploadDropzone({
       aria-labelledby="upload-modal-title"
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] overflow-hidden"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] overflow-x-hidden"
         style={{ boxShadow: 'var(--shadow-popover)' }}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div>
             <h2 id="upload-modal-title" className="text-[16px] font-semibold">
-              Upload Academic PDFs
+              Upload study materials
             </h2>
             <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
               Target workspace:{' '}
@@ -158,16 +166,19 @@ export function UploadDropzone({
               <UploadCloud className="w-6 h-6" />
             </div>
             <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-              Drag & drop course PDFs here
+              Drag & drop course files here
             </p>
             <p className="text-[12px] text-[var(--text-muted)] mt-1">
-              PDF only (.pdf) · Max 25 MB per file · Up to {MAX_WORKSPACE_DOCS} PDFs per workspace
+              PDF (.pdf), UTF-8 text (.txt) or Markdown (.md)
+            </p>
+            <p className="text-[12px] text-[var(--text-muted)] mt-1">
+              Max 25 MB per file · Up to {MAX_WORKSPACE_DOCS} sources per workspace
             </p>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown,text/x-markdown"
               multiple
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
@@ -184,7 +195,7 @@ export function UploadDropzone({
               className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-white text-[13px] font-semibold hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors"
             >
               <FileUp className="w-4 h-4" />
-              {uploading ? 'Validating & Uploading…' : 'Browse PDF Files'}
+              {uploading ? 'Validating & Uploading…' : 'Browse files'}
             </button>
           </div>
 
@@ -250,9 +261,11 @@ export function UploadDropzone({
             </div>
           )}
 
+          {uploadError && <p role="alert" className="text-[13px] text-[var(--status-error)]">{uploadError}</p>}
+
           {/* Rejection List */}
           {rejections.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-2 [overflow-wrap:anywhere]">
               {rejections.map((rej, idx) => (
                 <div
                   key={`${rej.filename}-${idx}`}

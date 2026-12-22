@@ -71,46 +71,79 @@ export interface FileValidationResult {
   errorMessage?: string;
 }
 
+type UploadCandidate = { name: string; size: number; type?: string };
+
+export function sourceFormat(document: Pick<DocumentItem, 'source_type'> | null): 'PDF' | 'TXT' | 'MD' {
+  if (document?.source_type === 'text') return 'TXT';
+  if (document?.source_type === 'markdown') return 'MD';
+  return 'PDF';
+}
+
 export function validatePdfUploadCandidate(
-  file: { name: string; size: number; type?: string },
+  file: UploadCandidate,
   currentWorkspaceDocCount: number
+): FileValidationResult {
+  return validateFile(file, currentWorkspaceDocCount, true);
+}
+
+// Browser MIME hints vary by platform. The upload endpoint also validates the bytes and encoding.
+export function validateUploadCandidate(
+  file: UploadCandidate,
+  currentWorkspaceDocCount: number
+): FileValidationResult {
+  return validateFile(file, currentWorkspaceDocCount, false);
+}
+
+function validateFile(
+  file: UploadCandidate,
+  currentWorkspaceDocCount: number,
+  pdfOnly: boolean
 ): FileValidationResult {
   if (currentWorkspaceDocCount >= MAX_WORKSPACE_DOCS) {
     return {
       valid: false,
       errorCode: 'WORKSPACE_LIMIT_REACHED',
-      errorMessage: `Workspace limit of ${MAX_WORKSPACE_DOCS} PDFs reached. Delete an unused document first.`,
+      errorMessage: `Workspace limit of ${MAX_WORKSPACE_DOCS} documents reached. Delete an unused document first.`,
     };
   }
 
-  const lowerName = file.name.trim().toLowerCase();
-  const hasPdfExt = lowerName.endsWith('.pdf');
-  const hasPdfMime = !file.type || file.type === 'application/pdf';
-
-  if (!hasPdfExt || !hasPdfMime) {
+  const name = file.name.toLowerCase();
+  if (Array.from(name).length > 255 || /[\u0000-\u001f]/.test(name)) {
     return {
       valid: false,
       errorCode: 'UNSUPPORTED_FILE_TYPE',
-      errorMessage: 'Only PDF (.pdf) documents are supported in CampusDocs workspaces.',
+      errorMessage: 'Choose a file name of up to 255 printable characters.',
     };
   }
+  const mime = (file.type || '').split(';')[0].trim().toLowerCase();
+  const pdf = name.endsWith('.pdf') && (!mime || mime === 'application/pdf' || mime === 'application/x-pdf');
+  const markdown = name.endsWith('.md');
+  const text = !pdfOnly && (name.endsWith('.txt') || markdown) && (
+    ['', 'text/plain', 'application/octet-stream'].includes(mime) ||
+    (markdown && ['text/markdown', 'text/x-markdown'].includes(mime))
+  );
 
+  if (!pdf && !text) {
+    return {
+      valid: false,
+      errorCode: 'UNSUPPORTED_FILE_TYPE',
+      errorMessage: pdfOnly ? 'Choose a PDF (.pdf).' : 'Choose a PDF, UTF-8 text (.txt) or Markdown (.md) file.',
+    };
+  }
   if (file.size <= 0) {
     return {
       valid: false,
-      errorCode: 'PDF_EMPTY',
-      errorMessage: 'The uploaded PDF file is empty (0 bytes).',
+      errorCode: pdf ? 'PDF_EMPTY' : 'TEXT_EMPTY',
+      errorMessage: 'The uploaded file is empty (0 bytes).',
     };
   }
-
   if (file.size > MAX_PDF_SIZE_BYTES) {
     return {
       valid: false,
       errorCode: 'FILE_TOO_LARGE',
-      errorMessage: 'File exceeds the 25 MB maximum upload size per PDF.',
+      errorMessage: 'File exceeds the 25 MB maximum upload size.',
     };
   }
-
   return { valid: true };
 }
 

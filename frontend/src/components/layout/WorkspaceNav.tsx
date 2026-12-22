@@ -166,7 +166,7 @@ function Sidebar(props: WorkspaceNavProps) {
             `Notebook 3-Pane Studio (${activeSourceCount} active ${activeSourceCount === 1 ? 'source' : 'sources'})`)}
           {link(Columns2, 'Split PDF', () => onChangeView('workspace'), 'workspace', 'Split PDF Workspace')}
           {link(FileText, 'Documents Manager', () => onChangeView('documents'), 'documents')}
-          {link(Upload, 'Upload PDFs', props.onOpenUpload)}
+          {link(Upload, 'Upload files', props.onOpenUpload)}
           {link(Film, 'Explainer Video Studio', props.onToggleStudio)}
         </div>
       </div>

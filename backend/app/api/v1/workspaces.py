@@ -89,14 +89,14 @@ def media_artifact_to_out(a: MediaArtifact, settings: Settings) -> MediaArtifact
     )
 
 
-def _workspace_to_out(ws: Workspace, doc_count: int) -> WorkspaceOut:
+def workspace_to_out(ws: Workspace, doc_count: int) -> WorkspaceOut:
     return WorkspaceOut.model_validate(ws).model_copy(update={"doc_count": doc_count})
 
 
 def _current_page(db: Session, ws: Workspace) -> WorkspaceOut:
     db.refresh(ws)
     count = db.scalar(select(func.count(Document.id)).where(Document.workspace_id == ws.id))
-    return _workspace_to_out(ws, int(count or 0))
+    return workspace_to_out(ws, int(count or 0))
 
 
 @router.get("", response_model=list[WorkspaceOut])
@@ -118,7 +118,7 @@ def list_workspaces(
         .group_by(Document.workspace_id)
     ).all()
     count_map = {wid: int(cnt) for wid, cnt in counts_raw}
-    return [_workspace_to_out(w, count_map.get(w.id, 0)) for w in rows]
+    return [workspace_to_out(w, count_map.get(w.id, 0)) for w in rows]
 
 
 @router.post("", response_model=WorkspaceOut, status_code=status.HTTP_201_CREATED)
@@ -147,7 +147,7 @@ def create_workspace(
     db.add(ws)
     db.commit()
     db.refresh(ws)
-    return _workspace_to_out(ws, 0)
+    return workspace_to_out(ws, 0)
 
 
 @router.patch("/{wid}", response_model=WorkspaceOut)
@@ -221,7 +221,7 @@ def duplicate_workspace(
     db.add(ws)
     db.commit()
     db.refresh(ws)
-    return _workspace_to_out(ws, 0)
+    return workspace_to_out(ws, 0)
 
 
 @router.post("/{wid}/touch", response_model=WorkspaceOut)

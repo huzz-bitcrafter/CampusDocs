@@ -78,13 +78,13 @@ def test_workspace_cover_media_and_document_flow(client: TestClient) -> None:
     assert patch_ws.status_code == 200
     assert patch_ws.json()["use_custom_summary"] is True
 
-    # Upload 1 valid PDF + 1 invalid non-PDF in same request
+    # Upload 1 valid PDF + 1 unsupported CSV in same request
     valid_pdf = _sample_pdf_bytes("TCP provides reliable byte-stream delivery using a 3-way handshake.")
     up_res = client.post(
         f"/api/v1/workspaces/{wid}/documents",
         files=[
             ("files", ("unit3_tcp.pdf", valid_pdf, "application/pdf")),
-            ("files", ("notes.txt", b"plain text", "text/plain")),
+            ("files", ("notes.csv", b"plain text", "text/csv")),
         ],
         headers=headers_a,
     )

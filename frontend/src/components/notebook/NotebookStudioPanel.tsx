@@ -142,7 +142,7 @@ export function NotebookStudioPanel({
             <p>
               Audio Overviews &amp; FFmpeg Explainer Videos are grounded strictly in your{' '}
               <span className="text-[var(--text-primary)] font-medium">
-                {activeSourceCount} active {activeSourceCount === 1 ? 'PDF' : 'PDFs'}
+                {activeSourceCount} active {activeSourceCount === 1 ? 'source' : 'sources'}
               </span>
               .
             </p>
