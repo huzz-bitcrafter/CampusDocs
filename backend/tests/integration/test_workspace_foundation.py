@@ -187,7 +187,7 @@ def test_removing_space_or_parent_keeps_child_page(migration_db):
         assert db.scalar(sa.select(sa.func.count()).select_from(Space)) == 0
 
 
-def test_existing_api_keeps_foundation_fields_private(
+def test_api_keeps_oauth_private_and_rejects_foreign_space(
     client: TestClient, db_session: Session, test_settings: Settings
 ) -> None:
     owner = User(email="a@example.org", full_name="A", password_hash="unused", oauth_subject="private")
@@ -205,7 +205,8 @@ def test_existing_api_keeps_foundation_fields_private(
         f"/api/v1/workspaces/{page.id}", headers=headers,
         json={"name": "Updated", "space_id": str(group.id), "visibility": "shared", "ai_enabled": False},
     )
-    assert response.status_code == 200 and response.json()["name"] == "Updated"
-    assert "space_id" not in response.json()
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "SPACE_FORBIDDEN"
     db_session.refresh(page)
+    assert page.name == "Existing"
     assert page.space_id is None and page.visibility == "private" and page.ai_enabled

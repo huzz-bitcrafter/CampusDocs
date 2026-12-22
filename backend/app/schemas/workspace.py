@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Literal
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 WorkspaceIconKey = Literal[
     "scroll",
@@ -19,31 +19,94 @@ WorkspaceIconKey = Literal[
     "sigma",
 ]
 FeaturedCoverVariant = Literal["networks", "dbms", "dsp", "os"]
+PageType = Literal["document", "video", "notes", "flashcards", "quiz", "canvas", "slides"]
+Visibility = Literal["private", "space", "shared"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+Subject = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Position = Annotated[int, Field(ge=0, le=2_147_483_647, strict=True)]
 
 
-class WorkspaceCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=160)
-    subject_code: str = Field(default="SUB101", min_length=1, max_length=40)
+class SpaceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Only fields explicitly supplied in the patch are applied. Null can clear
+    # an icon or home page, but must not be written to a required column.
+    name: Name = Field(default=None)
+    description: str = Field(default="", max_length=1000)
+    icon: str | None = Field(default=None, min_length=1, max_length=32)
+    is_open: bool = True
+    is_default: bool = False
+    home_workspace_id: UUID | None = None
+    sort_order: Position = 0
+
+
+class SpaceCreate(SpaceUpdate):
+    name: Name
+
+
+class SpaceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    name: str
+    description: str
+    icon: str | None
+    is_open: bool
+    is_default: bool
+    home_workspace_id: UUID | None
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkspaceFields(BaseModel):
+    space_id: UUID | None = None
+    parent_id: UUID | None = None
+    sort_order: Position = 0
+    page_type: PageType = "document"
+    visibility: Visibility = "private"
+    is_starred: bool = False
+    is_locked: bool = False
+    ai_enabled: bool = True
+    due_at: AwareDatetime | None = None
+    properties_json: dict[str, Any] = Field(default_factory=dict)
+    last_opened_at: AwareDatetime | None = None
+
+    @field_validator("due_at", "last_opened_at")
+    @classmethod
+    def _as_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        # Write UTC before SQLite drops the timezone and restore it on reads.
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+
+class WorkspaceCreate(WorkspaceFields):
+    name: Name
+    subject_code: Subject = "SUB101"
     description: str = Field(default="", max_length=1000)
     icon: WorkspaceIconKey | None = None
 
 
-class WorkspaceUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=160)
-    subject_code: str | None = Field(default=None, min_length=1, max_length=40)
-    description: str | None = Field(default=None, max_length=1000)
+class WorkspaceUpdate(WorkspaceFields):
+    name: Name = Field(default=None)
+    subject_code: Subject = "SUB101"
+    description: str = Field(default="", max_length=1000)
     icon: WorkspaceIconKey | None = None
-    is_featured: bool | None = None
-    is_archived: bool | None = None
+    is_featured: bool = False
+    is_archived: bool = False
     publisher: str | None = Field(default=None, max_length=160)
     cover_variant: FeaturedCoverVariant | None = None
     linked_workspace_id: str | None = Field(default=None, max_length=64)
     cover_image_url: str | None = None
-    use_custom_summary: bool | None = None
+    use_custom_summary: bool = False
     custom_summary: str | None = Field(default=None, max_length=600)
 
 
-class WorkspaceOut(BaseModel):
+class WorkspaceOut(WorkspaceFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -62,6 +125,9 @@ class WorkspaceOut(BaseModel):
     cover_image_url: str | None = None
     use_custom_summary: bool = False
     custom_summary: str | None = None
+    # SQLite does not retain timezone information on reads.
+    due_at: datetime | None = None
+    last_opened_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -12,11 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
-import type { HealthStatus, QuotaSnapshot } from '../../types/api';
+import type { HealthStatus, QuotaSnapshot, User } from '../../types/api';
 import type { ThemeMode } from '../../hooks/useTheme';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  user: User;
+  onUpdateProfile: (patch: { full_name: string; daily_flashcard_goal: number }) => Promise<void>;
   onClose: () => void;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
@@ -28,8 +30,57 @@ interface SettingsModalProps {
   onToggleSimulate429: (enabled: boolean) => void;
 }
 
-export function SettingsModal({
-  isOpen,
+export function SettingsModal(props: SettingsModalProps) {
+  return props.isOpen ? <SettingsDialog key={props.user.id} {...props} /> : null;
+}
+
+export function QuotaMeters({ quota }: { quota: QuotaSnapshot }) {
+  const rows = [
+    { label: 'Requests / Minute (RPM)', used: quota.rpm_used, limit: quota.rpm_limit },
+    { label: 'Requests / Day (RPD)', used: quota.rpd_used, limit: quota.rpd_limit },
+    { label: 'Tokens / Minute (TPM)', used: quota.tpm_used, limit: quota.tpm_limit },
+  ];
+
+  return (
+    <>
+      <div className="font-mono-code text-[11px] text-[var(--text-secondary)] break-words">
+        {quota.model} · {quota.tier}
+      </div>
+      {rows.map(({ label, used, limit }) => {
+        const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+        return (
+          <div key={label}>
+            <div className="flex flex-wrap justify-between gap-x-2 text-[12px] mb-1">
+              <span className="text-[var(--text-secondary)]">{label}</span>
+              <span className="font-mono-code font-medium text-[var(--text-primary)]">
+                {used} / {limit}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[var(--bg-well)] overflow-hidden">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${percent}%`,
+                  backgroundColor: percent >= 85 ? 'var(--status-warning)' : 'var(--accent-primary)',
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap justify-between gap-x-2 pt-2 border-t border-[var(--border-subtle)] text-[12px]">
+        <span className="text-[var(--text-secondary)]">Response Cache Hit Rate</span>
+        <span className="font-mono-code font-medium text-[var(--text-primary)]">
+          {Math.round(quota.cache_hit_rate * 100)}% saved
+        </span>
+      </div>
+    </>
+  );
+}
+
+function SettingsDialog({
+  user,
+  onUpdateProfile,
   onClose,
   theme,
   onSetTheme,
@@ -40,39 +91,49 @@ export function SettingsModal({
   simulate429,
   onToggleSimulate429,
 }: SettingsModalProps) {
-  const [quota, setQuota] = useState<QuotaSnapshot | null>(null);
-  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [quota, setQuota] = useState<QuotaSnapshot | null>();
+  const [health, setHealth] = useState<HealthStatus | null>();
+  const [name, setName] = useState(user.full_name);
+  const [goal, setGoal] = useState(String(user.daily_flashcard_goal ?? 50));
+  const [saving, setSaving] = useState(false);
+  const [profileStatus, setProfileStatus] = useState('');
 
   useEffect(() => {
-    if (!isOpen) return;
     let active = true;
-    Promise.all([apiClient.getQuota(), apiClient.getHealth()])
-      .then(([q, h]) => {
-        if (!active) return;
-        setQuota(q);
-        setHealth(h);
-      })
-      .catch(() => {
-        // Ignore diagnostics failure
-      });
+    apiClient.getQuota().catch(() => null).then((q) => {
+      if (active) setQuota(q);
+    });
+    apiClient.getHealth().catch(() => null).then((h) => {
+      if (active) setHealth(h);
+    });
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
-  if (!isOpen) return null;
-
-  const rpmPct = quota ? Math.min(100, Math.round((quota.rpm_used / quota.rpm_limit) * 100)) : 0;
-  const rpdPct = quota ? Math.min(100, Math.round((quota.rpd_used / quota.rpd_limit) * 100)) : 0;
+  const saveProfile = async () => {
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setProfileStatus('');
+    try {
+      await onUpdateProfile({ full_name: name.trim(), daily_flashcard_goal: Number(goal) });
+      setName(name.trim());
+      setGoal(String(Number(goal)));
+      setProfileStatus('Profile saved.');
+    } catch {
+      setProfileStatus('Could not save your profile. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div
@@ -98,12 +159,13 @@ export function SettingsModal({
               Settings &amp; Diagnostics
             </h2>
             <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">
-              Appearance theme, Gemini Free-Tier quota telemetry, and speech API checks
+              Profile, appearance, Gemini usage and speech diagnostics
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            autoFocus
             aria-label="Close settings modal"
             className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)] transition-colors shrink-0"
           >
@@ -113,6 +175,56 @@ export function SettingsModal({
 
         {/* Scrollable Body (never clips behind footer) */}
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
+          <form
+            aria-label="Profile"
+            className="space-y-3 text-[13px]"
+            onChange={() => setProfileStatus('')}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveProfile();
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-[1fr_168px]">
+              <label className="min-w-0">
+                Full name
+                <input
+                  type="text"
+                  autoComplete="name"
+                  required
+                  maxLength={255}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={saving}
+                  className="w-full mt-1 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tile)]"
+                />
+              </label>
+              <label className="min-w-0">
+                Daily flashcard goal
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={1000}
+                  step={1}
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value)}
+                  disabled={saving}
+                  className="w-full mt-1 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tile)]"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-medium disabled:opacity-60"
+                disabled={saving || !name.trim()}
+              >
+                {saving ? 'Saving…' : 'Save profile'}
+              </button>
+              <span role="status" className="text-[var(--text-secondary)]">{profileStatus}</span>
+            </div>
+          </form>
+
           {/* Theme Switcher */}
           <div>
             <span className="block text-[13px] font-medium text-[var(--text-primary)] mb-2.5">
@@ -157,62 +269,14 @@ export function SettingsModal({
                   Gemini Free-Tier Quota
                 </span>
               </div>
-              <span className="font-mono-code text-[11px] font-medium text-[var(--text-secondary)]">
-                {quota?.model ||
-                  (health as (HealthStatus & { gemini_model?: string; model?: string }) | null)
-                    ?.gemini_model ||
-                  (health as (HealthStatus & { gemini_model?: string; model?: string }) | null)
-                    ?.model ||
-                  'gemini-3.5-flash-lite'}{' '}
-                · Free Tier
-              </span>
             </div>
-
-            <div className="space-y-2.5">
-              <div>
-                <div className="flex justify-between text-[12px] mb-1">
-                  <span className="text-[var(--text-secondary)]">Requests / Minute (RPM)</span>
-                  <span className="font-mono-code font-medium text-[var(--text-primary)]">
-                    {quota?.rpm_used ?? 0} / {quota?.rpm_limit ?? 15}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-[var(--bg-well)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${Math.max(4, rpmPct)}%`,
-                      backgroundColor:
-                        rpmPct >= 85 ? 'var(--status-error)' : 'var(--accent-primary)',
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between text-[12px] mb-1">
-                  <span className="text-[var(--text-secondary)]">Requests / Day (RPD)</span>
-                  <span className="font-mono-code font-medium text-[var(--text-primary)]">
-                    {quota?.rpd_used ?? 0} / {quota?.rpd_limit ?? 1500}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-[var(--bg-well)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${Math.max(4, rpdPct)}%`,
-                      backgroundColor: 'var(--status-success)',
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-[12px]">
-              <span className="text-[var(--text-secondary)]">Response Cache Hit Rate</span>
-              <span className="font-mono-code font-medium text-[var(--text-primary)]">
-                {Math.round((quota?.cache_hit_rate ?? 0) * 100)}% saved
-              </span>
-            </div>
+            {quota ? (
+              <QuotaMeters quota={quota} />
+            ) : (
+              <p role="status" className="text-[12px] text-[var(--text-secondary)]">
+                {quota === null ? 'Quota unavailable.' : 'Loading quota…'}
+              </p>
+            )}
           </div>
 
           {/* Browser Speech API Compatibility */}
@@ -290,6 +354,11 @@ export function SettingsModal({
                 {apiClient.baseUrl}
               </code>
             </div>
+            {health === null && (
+              <p role="status" className="text-[12px] text-[var(--text-secondary)]">
+                Health checks unavailable.
+              </p>
+            )}
             {health && (
               <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <CheckCircle2

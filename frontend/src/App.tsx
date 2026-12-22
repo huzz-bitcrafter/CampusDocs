@@ -13,6 +13,9 @@ import {
   type UploadRejection,
   type User,
   type Workspace,
+  type Space,
+  type LibraryFile,
+  type NewPage,
 } from './types/api';
 import type { WorkspaceCustomization } from './types/workspace';
 import { countActiveSelectedSources } from './utils/ragLogic';
@@ -20,7 +23,12 @@ import { useTheme } from './hooks/useTheme';
 import { useAudioOverviews } from './hooks/useAudioOverviews';
 import { useVoiceInput } from './hooks/useVoiceInput';
 import { useDocumentPolling } from './hooks/useDocumentPolling';
-import { DarkIconRail } from './components/layout/DarkIconRail';
+import { WorkspaceNav } from './components/layout/WorkspaceNav';
+import { WorkspaceActions, type WorkspaceActionsProps } from './components/layout/WorkspaceActions';
+import { workspaceTree } from './components/layout/workspaceTree';
+import { PageDetailsDialog } from './components/workspaces/PageDetailsDialog';
+import { FilesPage } from './pages/FilesPage';
+import { readLocation, viewPath, saveBlob, type View } from './utils/pageLocation';
 import { ToastContainer } from './components/common/ToastContainer';
 import { SettingsModal } from './components/common/SettingsModal';
 import { CreateWorkspaceModal } from './components/common/CreateWorkspaceModal';
@@ -38,7 +46,13 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
-  const [activeView, setActiveView] = useState<'home' | 'notebook' | 'workspace' | 'documents'>('home');
+  const [activeView, setActiveView] = useState<View>('home');
+  const [spaces, setSpaces] = useState<Space[]>([]);
+  const [createTarget, setCreateTarget] = useState<Pick<NewPage, 'space_id'|'parent_id'|'page_type'>>({});
+  const [pageDialog, setPageDialog] = useState<'due' | 'properties' | 'move' | 'delete' | null>(null);
+  const directoryVersion = useRef(0);
+  const session = useRef(0);
+  const [bootError, setBootError] = useState('');
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
@@ -103,16 +117,22 @@ export default function App() {
 
   const refreshQuota = useCallback(async () => {
     try {
+      const version = session.current;
       const q = await apiClient.getQuota();
-      setQuota(q);
+      if (version === session.current) setQuota(q);
     } catch {
       // Ignore transient quota poll errors
     }
   }, []);
 
   const loadWorkspaceData = useCallback(
-    async (workspaceId: string) => {
+    async (workspaceId: string, locked = false) => {
       const version = ++navigation.current;
+      setComposerValue('');
+      setStudioPrefillTopic('');
+      setActiveDocumentId(null);
+      setRateLimitBanner(null);
+      pendingRetryRef.current = null;
       setMessages([]);
       setActiveConversationId(null);
       setConversations([]);
@@ -141,7 +161,7 @@ export default function App() {
         setActiveConversationId(firstConv.id);
         const msgs = await apiClient.getMessages(workspaceId, firstConv.id);
         if (version === navigation.current) setMessages(msgs);
-      } else {
+      } else if (!locked) {
         const created = await apiClient.createConversation(workspaceId, 'New Study Conversation');
         if (version !== navigation.current) return;
         setConversations([created]);
@@ -152,69 +172,87 @@ export default function App() {
     []
   );
 
-  // Initial bootstrap (demo-ready on first render in mock mode, unless ?view=auth)
+  const refreshDirectory = useCallback(async () => {
+    const version = ++directoryVersion.current;
+    const [pages, groups] = await Promise.all([apiClient.getWorkspaces(), apiClient.getSpaces()]);
+    if (version !== directoryVersion.current) return;
+    setWorkspaces(pages);
+    setSpaces(groups);
+    return pages;
+  }, []);
+
+  const openDirectory = useCallback(async (account: User) => {
+    const pages = await refreshDirectory();
+    if (!pages?.length) return;
+    const route = readLocation(new URL(window.location.href), true);
+    const requested = pages.find(page => page.id === route.id);
+    const current = requested ?? pages.find(page => page.id === 'ws_cn_cs302') ?? pages[0];
+    const missing = route.id && !requested;
+    if (missing) addToast('This page is unavailable for this account.', 'warning');
+    const view = missing ? 'home' : route.view;
+    window.history.replaceState(null, '', viewPath(view, current.id));
+    setUser(account);
+    setBootError('');
+    setActiveWorkspaceId(current.id);
+    setActiveView(view);
+    await Promise.all([loadWorkspaceData(current.id, current.is_locked), refreshQuota()]);
+  }, [addToast, loadWorkspaceData, refreshDirectory, refreshQuota]);
+
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams(window.location.search);
-    const forceAuth = params.get('view') === 'auth';
-
     async function init() {
       try {
-        if (forceAuth) {
-          setAuthChecking(false);
-          return;
-        }
-        if (!apiClient.isMockMode && !getAuthToken()) {
-          setAuthChecking(false);
-          return;
-        }
+        if (new URLSearchParams(location.search).get('view') === 'auth') return;
+        if (!apiClient.isMockMode && !getAuthToken()) return;
         const me = await apiClient.me();
-        if (!active) return;
-        setUser(me);
-        const wsList = await apiClient.getWorkspaces();
-        if (!active) return;
-        setWorkspaces(wsList);
-        if (wsList.length > 0) {
-          const defaultWs = wsList.find((w) => w.id === 'ws_cn_cs302') ?? wsList[0];
-          setActiveWorkspaceId(defaultWs.id);
-          await loadWorkspaceData(defaultWs.id);
+        if (active) await openDirectory(me);
+      } catch (cause) {
+        if (active && !(cause instanceof CampusDocsApiError && cause.status === 401)) {
+          setBootError(cause instanceof Error ? cause.message : 'Could not open your workspaces.');
         }
-        await refreshQuota();
-      } catch {
-        // User not authenticated -> show AuthPage
       } finally {
         if (active) setAuthChecking(false);
       }
     }
-
     void init();
-    return () => {
-      active = false;
-    };
-  }, [loadWorkspaceData, refreshQuota]);
+    return () => { active = false; directoryVersion.current++; };
+  }, [openDirectory]);
 
-  const handleAuthenticated = async (authedUser: User) => {
-    setUser(authedUser);
-    const wsList = await apiClient.getWorkspaces();
-    setWorkspaces(wsList);
-    if (wsList.length > 0) {
-      setActiveWorkspaceId(wsList[0].id);
-      await loadWorkspaceData(wsList[0].id);
-    }
-    await refreshQuota();
-    addToast(`Signed in as ${authedUser.full_name}`, 'success');
+  const handleAuthenticated = async (account: User) => {
+    await openDirectory(account);
+    addToast('Signed in as ' + account.full_name);
   };
 
   const handleLogout = async () => {
     audioPlayer.stop();
     navigation.current++;
+    directoryVersion.current++;
+    session.current++;
     setMessages([]);
+    setDocuments([]);
+    setConversations([]);
+    setMediaArtifacts([]);
+    setWorkspaces([]);
+    setSpaces([]);
+    setQuota(null);
     setActiveWorkspaceId(null);
     setActiveConversationId(null);
-    await apiClient.logout();
     setUser(null);
+    setBootError('');
+    setActiveView('home');
     setStudioOpen(false);
     setSettingsOpen(false);
+    setUploadOpen(false);
+    setPageDialog(null);
+    setCreateWsOpen(false);
+    setCustomizeModal(null);
+    setCreateTarget({});
+    setStudioPrefillTopic('');
+    setToasts([]);
+    setRateLimitBanner(null);
+    pendingRetryRef.current = null;
+    window.history.replaceState(null, '', '/');
+    try { await apiClient.logout(); } catch { /* Client always clears its local session. */ }
   };
 
   const activeWorkspace = useMemo(
@@ -243,31 +281,78 @@ export default function App() {
     },
   });
 
-  // Switch isolated workspace
-  const handleSelectWorkspace = async (workspaceId: string) => {
-    if (workspaceId === activeWorkspaceId) return;
-    audioPlayer.stop();
-    setActiveDocumentId(null);
-    setActivePageNumber(1);
-    setActiveWorkspaceId(workspaceId);
-    setRateLimitBanner(null);
-    await loadWorkspaceData(workspaceId);
-    const ws = workspaces.find((w) => w.id === workspaceId);
-    if (ws) {
-      addToast(`Switched to ${ws.name} (${ws.subject_code})`, 'info');
+  const reportError = useCallback((cause: unknown) => {
+    addToast(cause instanceof Error ? cause.message : 'Could not complete that action.', 'error');
+  }, [addToast]);
+
+  const changeView = useCallback((view: View, id = activeWorkspaceId) => {
+    const path = viewPath(view, id ?? undefined);
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.pushState(null, '', path);
     }
+    setActiveView(view);
+  }, [activeWorkspaceId]);
+
+  const handleSelectWorkspace = async (workspaceId: string, view: View = activeView) => {
+    const page = workspaces.find(w => w.id === workspaceId);
+    if (!page) return;
+    changeView(view, page.id);
+    if (page.id === activeWorkspaceId) return;
+    audioPlayer.stop();
+    setActiveWorkspaceId(page.id);
+    await loadWorkspaceData(page.id, page.is_locked);
   };
 
-  const handleCreateWorkspace = async (payload: {
-    name: string;
-    subject_code: string;
-    description: string;
-  }) => {
-    const created = await apiClient.createWorkspace(payload);
-    setWorkspaces((prev) => [created, ...prev]);
-    setActiveWorkspaceId(created.id);
-    await loadWorkspaceData(created.id);
-    addToast(`Workspace “${created.name}” created`, 'success');
+  useEffect(() => {
+    if (!user || !activeWorkspaceId || authChecking) return;
+    if (activeView === 'home' || activeView === 'files') return;
+    const id = activeWorkspaceId;
+    let active = true;
+    void apiClient.touchWorkspace(id).then(page => {
+      if (active) setWorkspaces(prev => prev.map(w => w.id === id ? { ...w, last_opened_at: page.last_opened_at } : w));
+    }).catch(cause => { if (active) reportError(cause); });
+    return () => { active = false; };
+  }, [activeWorkspaceId, activeView, user?.id, authChecking, reportError]);
+
+  useEffect(() => {
+    function restoreView() {
+      if (!user) return;
+      const route = readLocation(new URL(window.location.href));
+      const page = workspaces.find(w => w.id === route.id);
+      setPageDialog(null);
+      setNotebookSplitPdfInit(false);
+      if (route.id && !page) {
+        window.history.replaceState(null, '', '/');
+        setActiveView('home');
+        addToast('This page is unavailable for this account.', 'warning');
+        return;
+      }
+      setActiveView(route.view);
+      if (page && page.id !== activeWorkspaceId) {
+        audioPlayer.stop();
+        setActiveWorkspaceId(page.id);
+        void loadWorkspaceData(page.id, page.is_locked).catch(reportError);
+      }
+    }
+    window.addEventListener('popstate', restoreView);
+    return () => window.removeEventListener('popstate', restoreView);
+  }, [user, workspaces, activeWorkspaceId, loadWorkspaceData, addToast, reportError, audioPlayer.stop]);
+
+  const openCreatedPage = async (page: Workspace) => {
+    audioPlayer.stop();
+    setWorkspaces(prev => [page, ...prev.filter(w => w.id !== page.id)]);
+    setActiveWorkspaceId(page.id);
+    setNotebookSplitPdfInit(false);
+    changeView('notebook', page.id);
+    await Promise.all([loadWorkspaceData(page.id), refreshDirectory()]).catch(reportError);
+  };
+
+  const handleCreateWorkspace = async (payload: { name: string; subject_code: string; description: string }) => {
+    const version = session.current;
+    const created = await apiClient.createWorkspace({ ...payload, ...createTarget });
+    if (version !== session.current) return;
+    await openCreatedPage(created);
+    addToast('Created “' + created.name + '”');
   };
 
   const handleSaveWorkspaceCustomization = async (
@@ -281,35 +366,75 @@ export default function App() {
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
     await apiClient.deleteWorkspace(workspaceId);
-    const remaining = workspaces.filter((w) => w.id !== workspaceId);
-    setWorkspaces(remaining);
-    if (activeWorkspaceId === workspaceId && remaining.length > 0) {
-      const fallback = remaining.find((w) => !w.is_featured) ?? remaining[0];
+    const remaining = await refreshDirectory();
+    if (!remaining) return;
+    if (activeWorkspaceId === workspaceId) {
+      audioPlayer.stop();
+      const fallback = remaining.find(w => !w.is_featured) ?? remaining[0];
+      changeView('home');
       setActiveWorkspaceId(fallback.id);
-      await loadWorkspaceData(fallback.id);
+      await loadWorkspaceData(fallback.id, fallback.is_locked);
     }
-    addToast('Workspace & ChromaDB vectors deleted', 'success');
+    addToast('Page and its indexed sources deleted');
   };
 
   const handleOpenWorkspaceFromHome = async (
-    workspaceId: string,
-    targetView: 'notebook' | 'workspace' = 'notebook'
+    workspaceId: string, targetView: 'notebook' | 'workspace' = 'notebook'
   ) => {
-    if (workspaceId !== activeWorkspaceId) {
-      audioPlayer.stop();
-      setActiveDocumentId(null);
-      setActivePageNumber(1);
-      setActiveWorkspaceId(workspaceId);
-      setRateLimitBanner(null);
-      await loadWorkspaceData(workspaceId);
-    }
-    if (targetView === 'workspace') {
-      setNotebookSplitPdfInit(true);
-      setActiveView('notebook');
-    } else {
-      setNotebookSplitPdfInit(false);
-      setActiveView('notebook');
-    }
+    setNotebookSplitPdfInit(targetView === 'workspace');
+    await handleSelectWorkspace(workspaceId, 'notebook');
+  };
+
+  const actions: WorkspaceActionsProps = {
+    onOpenSettings: () => setSettingsOpen(true),
+    onCreatePage: (space_id, parent_id) => {
+      setCreateTarget({ space_id, parent_id });
+      setCreateWsOpen(true);
+    },
+    onCustomizeWorkspace: (workspace, focusTitle) => setCustomizeModal({ workspace, focusTitle }),
+    onDeleteWorkspace: handleDeleteWorkspace,
+    onUpdatePage: async (id, patch) => {
+      const updated = await apiClient.updateWorkspace(id, patch);
+      setWorkspaces(prev => prev.map(w => w.id === id ? updated : w));
+      if (id === activeWorkspaceId && patch.is_locked === false && !activeConversationId) {
+        await loadWorkspaceData(id);
+      }
+    },
+    onMovePage: async (id, space_id, parent_id, sort_order) => {
+      await apiClient.updateWorkspace(id, { space_id, parent_id, sort_order });
+      await refreshDirectory();
+    },
+    onExportPage: async id => saveBlob(await apiClient.exportMarkdown(id), 'campusdocs-' + id + '.md'),
+    onSaveSpace: async (id, name, description) => {
+      if (id) await apiClient.updateSpace(id, { name, description });
+      else await apiClient.createSpace({ name, description });
+      await refreshDirectory();
+    },
+    onDeleteSpace: async id => {
+      await apiClient.deleteSpace(id);
+      await refreshDirectory();
+    },
+  };
+
+  const handlePageAction = async (action: 'star'|'lock'|'move'|'delete'|'export'|'duplicate'|'properties'|'due') => {
+    if (!activeWorkspace) return;
+    const { id, is_locked, is_starred } = activeWorkspace;
+    try {
+      switch (action) {
+        case 'star': await actions.onUpdatePage(id, { is_starred: !is_starred }); break;
+        case 'lock': await actions.onUpdatePage(id, { is_locked: !is_locked }); break;
+        case 'export': await actions.onExportPage(id); break;
+        case 'duplicate': {
+          const version = session.current;
+          const copy = await apiClient.duplicateWorkspace(id);
+          if (version !== session.current) return;
+          await openCreatedPage(copy);
+          addToast('Page settings copied. Sources and conversations stay on the original page.', 'info');
+          break;
+        }
+        default: setPageDialog(action);
+      }
+    } catch (cause) { reportError(cause); }
   };
 
   // Conversations
@@ -325,6 +450,7 @@ export default function App() {
 
   const handleNewConversation = async () => {
     if (!activeWorkspace) return;
+    if (activeWorkspace.is_locked) return addToast('Unlock this page to start a new conversation.', 'warning');
     audioPlayer.stop();
     const version = ++navigation.current;
     const created = await apiClient.createConversation(
@@ -336,7 +462,7 @@ export default function App() {
     setActiveConversationId(created.id);
     setMessages([]);
     if (activeView === 'documents') {
-      setActiveView('notebook');
+      changeView('notebook');
     }
   };
 
@@ -358,6 +484,7 @@ export default function App() {
   // Document actions (serialized per-document so rapid clicks never resolve out of order)
   const handleToggleSource = async (docId: string, selected: boolean) => {
     if (!activeWorkspace) return;
+    if (activeWorkspace.is_locked) return addToast('Unlock this page to change sources.', 'warning');
     const wid = activeWorkspace.id;
     const prevTask = toggleQueueRef.current.get(docId) ?? Promise.resolve();
     const nextTask = prevTask
@@ -367,23 +494,30 @@ export default function App() {
         setDocuments((prev) => prev.map((d) => (d.id === docId ? updated : d)));
       });
     toggleQueueRef.current.set(docId, nextTask);
-    await nextTask;
+    try { await nextTask; } catch (err) { reportError(err); }
+    finally { if (toggleQueueRef.current.get(docId) === nextTask) toggleQueueRef.current.delete(docId); }
   };
 
   const handleBulkSelect = async (selected: boolean) => {
     if (!activeWorkspace) return;
+    if (activeWorkspace.is_locked) return addToast('Unlock this page to change sources.', 'warning');
+    const version = navigation.current;
     const wid = activeWorkspace.id;
     const pending = [...toggleQueueRef.current.values()];
     if (pending.length > 0) {
       await Promise.allSettled(pending);
     }
-    const updated = await apiClient.bulkSelectDocuments(wid, selected);
-    setDocuments(updated);
+    try {
+      const updated = await apiClient.bulkSelectDocuments(wid, selected);
+      if (version === navigation.current) setDocuments(updated);
+    } catch (cause) { reportError(cause); }
   };
 
   const handleUploadComplete = async (uploadedCount: number, rejections: UploadRejection[]) => {
     if (!activeWorkspace) return;
+    const version = navigation.current;
     const latest = await apiClient.getDocuments(activeWorkspace.id);
+    if (version !== navigation.current) return;
     setDocuments(latest);
     setWorkspaces((prev) =>
       prev.map((w) => (w.id === activeWorkspace.id ? { ...w, doc_count: latest.length } : w))
@@ -401,7 +535,9 @@ export default function App() {
 
   const handleDeleteDocument = async (doc: DocumentItem) => {
     if (!activeWorkspace) return;
+    const version = navigation.current;
     await apiClient.deleteDocument(activeWorkspace.id, doc.id);
+    if (version !== navigation.current) return;
     const remaining = documents.filter((d) => d.id !== doc.id);
     setDocuments(remaining);
     setWorkspaces((prev) =>
@@ -433,6 +569,8 @@ export default function App() {
       inputMode: 'text' | 'voice' = 'text',
       selectedContext?: QuerySelectedContext
     ) => {
+      if (activeWorkspace?.is_locked) return addToast('Unlock this page to ask a question.', 'warning');
+      if (activeWorkspace?.ai_enabled === false) return addToast('Enable AI in Page properties to ask a question.', 'warning');
       if (!activeWorkspace || !activeConversationId) return;
       const cleaned = questionText.trim();
       if (!cleaned) return;
@@ -568,6 +706,14 @@ export default function App() {
     );
   }
 
+  if (bootError) {
+    return <main className="p-8 text-[var(--text-primary)] bg-[var(--bg-canvas)] min-h-screen">
+      <p role="alert">{bootError}</p>
+      <button className="underline p-3" onClick={() => window.location.reload()}>Retry</button>
+      <button className="underline p-3" onClick={handleLogout}>Sign out</button>
+    </main>;
+  }
+
   if (!user || !activeWorkspace) {
     return (
       <AuthPage
@@ -586,10 +732,17 @@ export default function App() {
         color: 'var(--text-primary)',
       }}
     >
-      {/* Persistent 56px Vertical Left Taskbar across all views */}
-      <DarkIconRail
+      <WorkspaceNav
+        {...actions}
+        workspaces={workspaces}
+        activeWorkspace={activeWorkspace}
+        spaces={spaces}
+        onOpenWorkspace={id => void handleOpenWorkspaceFromHome(id).catch(reportError)}
+        onSearch={() => addToast('Workspace search is coming soon. You can search uploads in Files.', 'info')}
+        onNotifications={() => addToast('Notifications are coming soon.', 'info')}
+        onCalendar={() => addToast('Calendar is coming soon. Set a due date in the page menu.', 'info')}
         activeView={activeView}
-        onChangeView={setActiveView}
+        onChangeView={view => changeView(view)}
         activeSourceCount={activeSourceCount}
         studioOpen={studioOpen}
         onToggleStudio={() => setStudioOpen((o) => !o)}
@@ -609,27 +762,54 @@ export default function App() {
           quota={quota}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onOpenWorkspace={(wsId, target) => void handleOpenWorkspaceFromHome(wsId, target)}
+          onOpenWorkspace={(wsId, target) => void handleOpenWorkspaceFromHome(wsId, target).catch(reportError)}
           onCreateWorkspaceClick={() => setCreateWsOpen(true)}
           onCustomizeWorkspace={(ws, focusTitle = false) =>
             setCustomizeModal({ workspace: ws, focusTitle })
           }
           onDeleteWorkspace={handleDeleteWorkspace}
-          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenDocumentsView={() => changeView('documents')}
           onOpenSettingsModal={() => setSettingsOpen(true)}
           onLogout={handleLogout}
           onNotify={addToast}
         />
+      ) : activeView === 'files' ? (
+        <FilesPage
+          workspaces={workspaces}
+          activeId={activeWorkspace.id}
+          onOpen={async file => {
+            await handleOpenWorkspaceFromHome(file.workspace_id, 'workspace');
+            setActiveDocumentId(file.id);
+            setActivePageNumber(1);
+            setHighlightedCitation(null);
+          }}
+          onUpload={async id => {
+            await handleSelectWorkspace(id);
+            setUploadOpen(true);
+          }}
+          onDelete={async (file: LibraryFile) => {
+            if (file.workspace_id === activeWorkspace.id) await handleDeleteDocument(file);
+            else {
+              await apiClient.deleteDocument(file.workspace_id, file.id);
+              await refreshDirectory();
+              addToast('File deleted');
+            }
+          }}
+        />
       ) : activeView === 'notebook' ? (
         <NotebookStudioSection
+          key={activeWorkspace.id}
+          spaceName={spaces.find(space => space.id === activeWorkspace.space_id)?.name ?? 'Private'}
+          onRenamePage={name => actions.onUpdatePage(activeWorkspace.id, { name })}
+          onPageAction={handlePageAction}
           user={user}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onGoHome={() => setActiveView('home')}
+          onGoHome={() => changeView('home')}
           onLogout={handleLogout}
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}
-          onSelectWorkspace={handleSelectWorkspace}
+          onSelectWorkspace={id => void handleSelectWorkspace(id).catch(reportError)}
           onCreateWorkspace={() => setCreateWsOpen(true)}
           onOpenCustomize={(focusTitle = false) =>
             setCustomizeModal({ workspace: activeWorkspace, focusTitle })
@@ -675,7 +855,7 @@ export default function App() {
             setActivePageNumber(1);
             setHighlightedCitation(null);
           }}
-          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenDocumentsView={() => changeView('documents')}
           onOpenUpload={() => setUploadOpen(true)}
           onOpenExplainerStudio={(prefillTopic) => {
             if (prefillTopic) setStudioPrefillTopic(prefillTopic);
@@ -698,7 +878,7 @@ export default function App() {
         <WorkspacePage
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}
-          onSelectWorkspace={handleSelectWorkspace}
+          onSelectWorkspace={id => void handleSelectWorkspace(id).catch(reportError)}
           onCreateWorkspace={() => setCreateWsOpen(true)}
           conversations={conversations}
           activeConversationId={activeConversationId}
@@ -742,7 +922,7 @@ export default function App() {
           quota={quota}
           rateLimitBanner={rateLimitBanner}
           onDismissRateLimit={() => setRateLimitBanner(null)}
-          onOpenDocumentsView={() => setActiveView('documents')}
+          onOpenDocumentsView={() => changeView('documents')}
           onOpenUpload={() => setUploadOpen(true)}
           onToggleStudio={() => setStudioOpen((o) => !o)}
           studioOpen={studioOpen}
@@ -753,7 +933,7 @@ export default function App() {
         <DocumentsManagerPage
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}
-          onSelectWorkspace={handleSelectWorkspace}
+          onSelectWorkspace={id => void handleSelectWorkspace(id).catch(reportError)}
           onCreateWorkspace={() => setCreateWsOpen(true)}
           documents={documents}
           onToggleSelect={handleToggleSource}
@@ -762,14 +942,14 @@ export default function App() {
             setActiveDocumentId(docId);
             setActivePageNumber(1);
             setNotebookSplitPdfInit(true);
-            setActiveView('notebook');
+            changeView('notebook');
           }}
           onOpenUpload={() => setUploadOpen(true)}
           onDeleteDocument={handleDeleteDocument}
           onCopyDocumentId={handleCopyDocumentId}
           onBackToChat={() => {
             setNotebookSplitPdfInit(false);
-            setActiveView('notebook');
+            changeView('notebook');
           }}
         />
       )}
@@ -803,7 +983,7 @@ export default function App() {
       {/* Create Subject Workspace Modal */}
       <CreateWorkspaceModal
         isOpen={createWsOpen}
-        onClose={() => setCreateWsOpen(false)}
+        onClose={() => { setCreateWsOpen(false); setCreateTarget({}); }}
         onCreate={handleCreateWorkspace}
       />
 
@@ -817,7 +997,26 @@ export default function App() {
       />
 
       {/* Settings & Diagnostics Modal */}
+      {(pageDialog === 'move' || pageDialog === 'delete') && (
+        <WorkspaceActions
+          initialMode={pageDialog}
+          target={{ kind: 'page', page: activeWorkspace }}
+          tree={workspaceTree(spaces, workspaces)}
+          actions={actions}
+          onDismiss={() => setPageDialog(null)}
+          onNavigate={action => { setPageDialog(null); action(); }}
+        />
+      )}
+      {(pageDialog === 'properties' || pageDialog === 'due') && (
+        <PageDetailsDialog page={activeWorkspace} field={pageDialog}
+          onUpdate={actions.onUpdatePage} onDismiss={() => setPageDialog(null)} />
+      )}
       <SettingsModal
+        user={user}
+        onUpdateProfile={async patch => {
+          const updated = await apiClient.updateProfile(patch);
+          setUser(previous => previous?.id === updated.id ? updated : previous);
+        }}
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         theme={theme}

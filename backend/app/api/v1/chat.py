@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.v1.workspaces import require_owned_workspace
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user_id
@@ -27,6 +26,7 @@ from app.services.audio_service import audio_unavailable_reason, build_audio_ove
 from app.services.embedding_service import EmbeddingService, get_embedding_service
 from app.services.rag_service import RagService
 from app.services.vector_service import VectorService, get_vector_service
+from app.services.workspace_tree import require_ai_enabled, require_owned_workspace, require_unlocked
 
 router = APIRouter(prefix="/workspaces/{wid}/conversations", tags=["chat"])
 
@@ -48,6 +48,9 @@ def _require_workspace_conversation(
     cid: uuid.UUID,
     user_id: uuid.UUID,
     db: Session,
+    *,
+    writing: bool = False,
+    generating: bool = False,
 ) -> Conversation:
     row = db.execute(
         select(Workspace, Conversation)
@@ -69,6 +72,10 @@ def _require_workspace_conversation(
             message="Conversation not found in this workspace.",
             status_code=404,
         )
+    if writing or generating:
+        require_unlocked(row[0])
+    if generating:
+        require_ai_enabled(row[0])
     return row[1]
 
 
@@ -115,7 +122,7 @@ def create_conversation(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> ConversationOut:
-    require_owned_workspace(wid, user_id, db)
+    require_unlocked(require_owned_workspace(wid, user_id, db))
     title = ((payload.title if payload else None) or "").strip() or "New Study Conversation"
     conv = Conversation(
         workspace_id=wid,
@@ -135,7 +142,7 @@ def delete_conversation(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> None:
-    conv = _require_workspace_conversation(wid, cid, user_id, db)
+    conv = _require_workspace_conversation(wid, cid, user_id, db, writing=True)
     db.delete(conv)
     db.commit()
     return None
@@ -182,7 +189,7 @@ def query_conversation(
     db: Session = Depends(get_db),
     rag_service: RagService = Depends(get_rag_service),
 ) -> QueryResponseOut:
-    conv = _require_workspace_conversation(wid, cid, user_id, db)
+    conv = _require_workspace_conversation(wid, cid, user_id, db, generating=True)
     cleaned_question = payload.question.strip()
     if not cleaned_question:
         raise AppError(

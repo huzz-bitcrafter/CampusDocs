@@ -4,6 +4,8 @@ export interface User {
   full_name: string;
   department?: string;
   semester?: string;
+  default_chat_settings_json?: Record<string, unknown> | null;
+  daily_flashcard_goal?: number;
   created_at: string;
 }
 
@@ -24,7 +26,45 @@ export type WorkspaceIconKey =
 
 export type FeaturedCoverVariant = 'networks' | 'dbms' | 'dsp' | 'os';
 
+export interface Space {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  icon: string | null;
+  is_open: boolean;
+  is_default: boolean;
+  home_workspace_id: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SpacePatch = Partial<Pick<Space, 'name' | 'description' | 'icon' | 'is_open' | 'is_default' | 'home_workspace_id' | 'sort_order'>>;
+export type ProfilePatch = Partial<Pick<User, 'full_name' | 'department' | 'semester' | 'default_chat_settings_json' | 'daily_flashcard_goal'>>;
+export type FileFilters = Partial<Record<'source_type' | 'status' | 'from_date' | 'to_date' | 'q', string>>;
+export type LibraryFile = DocumentItem & {
+  workspace_name: string;
+  source_type: string;
+  display_name: string | null;
+  source_url: string | null;
+};
+export type PageType = 'document' | 'video' | 'notes' | 'quiz' | 'flashcards' | 'canvas' | 'slides';
+export type NewPage = Pick<Workspace, 'name' | 'subject_code'> & Partial<Pick<Workspace,
+  'description' | 'space_id' | 'parent_id' | 'page_type' | 'properties_json' | 'due_at' | 'sort_order'>>;
+
 export interface Workspace {
+  space_id?: string | null;
+  parent_id?: string | null;
+  sort_order?: number;
+  page_type?: PageType;
+  visibility?: 'private' | 'space' | 'shared';
+  is_starred?: boolean;
+  is_locked?: boolean;
+  ai_enabled?: boolean;
+  due_at?: string | null;
+  properties_json?: Record<string, unknown>;
+  last_opened_at?: string | null;
   id: string;
   user_id: string;
   name: string;
@@ -247,6 +287,10 @@ export interface AppErrorDetail {
     | 'MEDIA_NOT_FOUND'
     | 'MEDIA_GENERATION_FAILED'
     | 'INSUFFICIENT_EVIDENCE'
+    | 'SPACE_NOT_FOUND'
+    | 'WORKSPACE_LOCKED'
+    | 'AI_DISABLED'
+    | 'VALIDATION_ERROR'
     | 'NETWORK_ERROR';
   message: string;
   details?: Record<string, unknown>;

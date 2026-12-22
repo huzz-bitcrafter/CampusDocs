@@ -17,6 +17,12 @@ import {
   type UploadResponse,
   type User,
   type Workspace,
+  type NewPage,
+  type Space,
+  type SpacePatch,
+  type ProfilePatch,
+  type LibraryFile,
+  type FileFilters,
 } from '../types/api';
 import type { WorkspaceCustomization } from '../types/workspace';
 import { mockAdapter } from './mockAdapter';
@@ -50,11 +56,11 @@ export function appendAccessToken(rawUrl: string, token = getAuthToken()): strin
     const base =
       rawUrl.startsWith('/') ? API_ORIGIN : undefined;
     const parsed = new URL(rawUrl, base);
+    if (parsed.origin !== API_ORIGIN) return rawUrl;
     parsed.searchParams.set('access_token', token);
     return base ? `${parsed.origin}${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString();
   } catch {
-    const sep = rawUrl.includes('?') ? '&' : '?';
-    return `${rawUrl}${sep}access_token=${encodeURIComponent(token)}`;
+    return rawUrl;
   }
 }
 
@@ -224,6 +230,69 @@ export const apiClient = {
     return USE_MOCK_API ? mockAdapter.me() : requestJson<User>('/auth/me');
   },
 
+  async updateProfile(patch: ProfilePatch): Promise<User> {
+    return USE_MOCK_API ? mockAdapter.updateProfile(patch) :
+      requestJson('/auth/me', { method: 'PATCH', body: JSON.stringify(patch) });
+  },
+
+  async getSpaces(): Promise<Space[]> {
+    return USE_MOCK_API ? mockAdapter.getSpaces() : requestJson('/spaces');
+  },
+
+  async getSpace(id: string): Promise<Space> {
+    return USE_MOCK_API ? mockAdapter.getSpace(id) : requestJson('/spaces/' + id);
+  },
+
+  async createSpace(patch: SpacePatch & { name: string }): Promise<Space> {
+    return USE_MOCK_API ? mockAdapter.createSpace(patch) :
+      requestJson('/spaces', { method: 'POST', body: JSON.stringify(patch) });
+  },
+
+  async updateSpace(id: string, patch: SpacePatch): Promise<Space> {
+    return USE_MOCK_API ? mockAdapter.updateSpace(id, patch) :
+      requestJson('/spaces/' + id, { method: 'PATCH', body: JSON.stringify(patch) });
+  },
+
+  async deleteSpace(id: string): Promise<void> {
+    return USE_MOCK_API ? mockAdapter.deleteSpace(id) :
+      requestJson('/spaces/' + id, { method: 'DELETE' });
+  },
+
+  async getFiles(filters: FileFilters = {}, signal?: AbortSignal): Promise<LibraryFile[]> {
+    if (USE_MOCK_API) return mockAdapter.getFiles(filters);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+    return requestJson('/files?' + params.toString(), { signal });
+  },
+
+  async touchWorkspace(id: string): Promise<Workspace> {
+    if (USE_MOCK_API) return mockAdapter.touchWorkspace(id);
+    return hydrateWorkspace(await requestJson<Workspace>('/workspaces/' + id + '/touch', { method: 'POST' }));
+  },
+
+  async duplicateWorkspace(id: string): Promise<Workspace> {
+    if (USE_MOCK_API) return mockAdapter.duplicateWorkspace(id);
+    return hydrateWorkspace(await requestJson<Workspace>('/workspaces/' + id + '/duplicate', { method: 'POST' }));
+  },
+
+  async downloadDocument(workspaceId: string, documentId: string): Promise<Blob> {
+    if (USE_MOCK_API) return mockAdapter.downloadDocument(workspaceId, documentId);
+    const result = await fetch(API_BASE_URL + '/workspaces/' + workspaceId + '/documents/' + documentId + '/file', {
+      headers: { Authorization: 'Bearer ' + getAuthToken() }, cache: 'no-store',
+    });
+    if (!result.ok) throw new Error('Could not download this file. Check access and try again.');
+    return result.blob();
+  },
+
+  async exportMarkdown(id: string): Promise<Blob> {
+    if (USE_MOCK_API) return mockAdapter.exportMarkdown(id);
+    const result = await fetch(API_BASE_URL + '/workspaces/' + id + '/export/markdown', {
+      headers: { Authorization: 'Bearer ' + getAuthToken() }, cache: 'no-store',
+    });
+    if (!result.ok) throw new Error('Could not export this page. Check access and try again.');
+    return result.blob();
+  },
+
   // Workspaces
   async getWorkspaces(): Promise<Workspace[]> {
     if (USE_MOCK_API) {
@@ -248,11 +317,7 @@ export const apiClient = {
     return list;
   },
 
-  async createWorkspace(payload: {
-    name: string;
-    subject_code: string;
-    description?: string;
-  }): Promise<Workspace> {
+  async createWorkspace(payload: NewPage): Promise<Workspace> {
     if (USE_MOCK_API) {
       return mockAdapter.createWorkspace(payload);
     }
@@ -265,7 +330,7 @@ export const apiClient = {
 
   async updateWorkspace(
     workspaceId: string,
-    payload: { name?: string; subject_code?: string; description?: string }
+    payload: Partial<Workspace>
   ): Promise<Workspace> {
     if (USE_MOCK_API) {
       return mockAdapter.updateWorkspace(workspaceId, payload);

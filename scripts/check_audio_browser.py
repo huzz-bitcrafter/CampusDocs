@@ -18,6 +18,7 @@ import time
 from unittest.mock import Mock
 
 import uvicorn
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,12 @@ def run(directory: Path, browser: str) -> None:
     app.dependency_overrides[get_workspace_audio_service] = lambda: WorkspaceAudioService(
         cfg, embedding, vectors, client
     )
+    # Serve the SPA entrypoint on hard reloads, as Vite and the production host must.
+    @app.get("/learn/{page_id}", include_in_schema=False)
+    @app.get("/files", include_in_schema=False)
+    def frontend_entry() -> FileResponse:
+        return FileResponse(live / "index.html")
+
     app.mount("/", StaticFiles(directory=str(live), html=True), name="frontend")
     server = uvicorn.Server(uvicorn.Config(
         app, host="127.0.0.1", port=PORT, log_level="warning", access_log=False, lifespan="off",

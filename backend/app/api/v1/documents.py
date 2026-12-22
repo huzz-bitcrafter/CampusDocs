@@ -10,7 +10,6 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.workspaces import require_owned_workspace
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user_id, get_current_user_id_stream
@@ -27,6 +26,7 @@ from app.schemas.document import (
 from app.services.ingestion_service import process_document_ingestion
 from app.services.storage_service import StorageService
 from app.services.vector_service import VectorService, get_vector_service
+from app.services.workspace_tree import require_owned_workspace, require_unlocked
 
 router = APIRouter(prefix="/workspaces/{wid}/documents", tags=["documents"])
 
@@ -36,8 +36,12 @@ def _require_workspace_document(
     did: uuid.UUID,
     user_id: uuid.UUID,
     db: Session,
+    *,
+    writing: bool = False,
 ) -> Document:
-    require_owned_workspace(wid, user_id, db)
+    ws = require_owned_workspace(wid, user_id, db)
+    if writing:
+        require_unlocked(ws)
     doc = db.get(Document, did)
     if doc is None or doc.workspace_id != wid:
         raise AppError(
@@ -76,6 +80,7 @@ async def upload_documents(
     settings: Settings = Depends(get_settings),
 ) -> UploadResponseOut:
     ws = require_owned_workspace(wid, user_id, db)
+    require_unlocked(ws)
     existing_count = int(
         db.scalar(select(func.count(Document.id)).where(Document.workspace_id == ws.id)) or 0
     )
@@ -152,7 +157,7 @@ def toggle_document_selection(
     user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> DocumentOut:
-    doc = _require_workspace_document(wid, did, user_id, db)
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True)
     if doc.status not in ("ready", "low_quality_warning"):
         raise AppError(
             code="DOCUMENT_NOT_READY",
@@ -248,7 +253,7 @@ def delete_document(
     settings: Settings = Depends(get_settings),
     vector_service: VectorService = Depends(get_vector_service),
 ) -> None:
-    doc = _require_workspace_document(wid, did, user_id, db)
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True)
     vector_service.delete_document_chunks(doc.id)
     StorageService(settings).delete_file(doc.stored_path)
     db.delete(doc)

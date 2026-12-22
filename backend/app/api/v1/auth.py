@@ -26,6 +26,7 @@ from app.schemas.auth import (
     RefreshRequest,
     RegisterRequest,
     UserOut,
+    UserUpdate,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -110,11 +111,7 @@ def logout() -> None:
     return None
 
 
-@router.get("/me", response_model=UserOut)
-def read_current_user(
-    user_id: uuid.UUID = Depends(get_current_user_id),
-    db: Session = Depends(get_db),
-) -> UserOut:
+def _current_user(db: Session, user_id: uuid.UUID) -> User:
     user = db.get(User, user_id)
     if user is None:
         raise AppError(
@@ -122,4 +119,28 @@ def read_current_user(
             message="Authenticated user not found.",
             status_code=401,
         )
+    return user
+
+
+@router.get("/me", response_model=UserOut)
+def read_current_user(
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    return UserOut.model_validate(_current_user(db, user_id))
+
+
+@router.patch("/me", response_model=UserOut)
+def update_current_user(
+    payload: UserUpdate,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user = _current_user(db, user_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "default_chat_settings_json" and value is not None:
+            value = {**(user.default_chat_settings_json or {}), **value}
+        setattr(user, field, value)
+    db.commit()
+    db.refresh(user)
     return UserOut.model_validate(user)

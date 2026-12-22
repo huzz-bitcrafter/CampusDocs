@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
-  ChevronDown,
-  Columns2,
-  FileText,
-  Film,
-  Lock,
-  MessageSquare,
-  Moon,
-  Plus,
-  Settings,
-  SlidersHorizontal,
-  Sparkles,
-  Sun,
-  X,
+  CalendarClock, ChevronDown, Columns2, Copy, Download, Ellipsis, FolderInput, Lock,
+  LockOpen, Moon, Plus, Settings, SlidersHorizontal, Sparkles, Star, Sun, Trash2, X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   Citation,
@@ -28,6 +17,9 @@ import type {
 } from '../../types/api';
 import type { ThemeMode } from '../../hooks/useTheme';
 import type { OverviewPlayer } from '../../hooks/useAudioOverviews';
+import { WorkspaceTactileIcon } from '../dashboard/WorkspaceArtwork';
+import { NavigationDialog, navigateMenu } from '../layout/NavigationDialog';
+import { PanelFocusControls, PanelTabs, useWorkspaceLayout, WorkspacePanels } from '../layout/WorkspacePanels';
 import { BrandLogo } from '../common/BrandLogo';
 import { DashboardSettingsPopover } from '../dashboard/DashboardSettingsPopover';
 import { PdfViewerPane } from '../viewer/PdfViewerPane';
@@ -35,7 +27,12 @@ import { NotebookSourcesPanel } from './NotebookSourcesPanel';
 import { NotebookChatPanel } from './NotebookChatPanel';
 import { NotebookStudioPanel, type SavedStudyNote } from './NotebookStudioPanel';
 
+type PageAction = 'star' | 'lock' | 'move' | 'duplicate' | 'export' | 'delete' | 'due' | 'properties';
+
 interface NotebookStudioSectionProps {
+  spaceName?: string;
+  onRenamePage: (name: string) => Promise<void>;
+  onPageAction: (action: PageAction) => void;
   user: User;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -83,7 +80,162 @@ interface NotebookStudioSectionProps {
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
+export function editedTime(updatedAt: string, now = Date.now()) {
+  const edited = Date.parse(updatedAt);
+  if (!Number.isFinite(edited)) return '';
+  const minutes = Math.floor((now - edited) / 60000);
+  if (minutes <= 0) return 'Edited just now';
+  if (minutes < 60) return `Edited ${minutes}m ago`;
+  if (minutes < 1440) return `Edited ${Math.floor(minutes / 60)}h ago`;
+  return `Edited ${Math.floor(minutes / 1440)}d ago`;
+}
+
+export function PageTitle({
+  page, breadcrumb, onRename, onError,
+}: {
+  page: Workspace;
+  breadcrumb: string;
+  onRename: (name: string) => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const submit = async (draft: string) => {
+    setEditing(false);
+    const name = draft.trim();
+    if (!name) return onError('Page title cannot be empty.');
+    if (name === page.name || page.is_locked) return;
+    setSaving(true);
+    try {
+      await onRename(name);
+    } catch {
+      onError('Could not rename this page. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const edited = editedTime(page.updated_at, now);
+  return (
+    <div className="min-w-0 flex-1">
+      {editing && !page.is_locked ? (
+        <input
+          autoFocus
+          maxLength={160}
+          aria-label="Page title"
+          defaultValue={page.name}
+          onFocus={(event) => event.target.select()}
+          onBlur={(event) => void submit(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Escape') event.currentTarget.value = page.name;
+            if (event.key === 'Escape' || event.key === 'Enter') {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.blur();
+            }
+          }}
+          className="w-full py-0.5 rounded px-1 bg-[var(--bg-tile)] text-[15px] font-medium"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          disabled={saving || page.is_locked}
+          aria-label={`${page.is_locked ? 'Locked page' : 'Rename page'} ${page.name}`}
+          title={page.name}
+          className="flex items-center gap-1 max-w-full text-[15px] font-medium rounded enabled:hover:bg-[var(--bg-tile)]"
+        >
+          {page.is_locked && <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+          {page.is_starred && <Star className="w-3.5 h-3.5 shrink-0 fill-current text-[var(--status-warning)]" aria-hidden="true" />}
+          <span className="truncate">{page.name}</span>
+        </button>
+      )}
+      <div className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+        <span className="hidden sm:inline truncate" title={breadcrumb}>{breadcrumb}</span>
+        {edited && <span className="hidden sm:inline" aria-hidden="true">·</span>}
+        {saving ? <span role="status">Saving…</span> : edited && (
+          <time className="shrink-0" dateTime={page.updated_at} title={new Date(page.updated_at).toLocaleString()}>
+            {edited}
+          </time>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PageMenu({
+  page, onAction, onFocus, focused,
+}: {
+  page: Workspace;
+  onAction: (action: PageAction) => void;
+  onFocus?: () => void;
+  focused: boolean;
+}) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const actions: [PageAction | 'focus', string, LucideIcon, boolean?][] = [
+    ['star', page.is_starred ? 'Unstar page' : 'Star page', Star],
+    ['lock', page.is_locked ? 'Unlock page' : 'Lock page', page.is_locked ? LockOpen : Lock],
+    ['move', 'Move page…', FolderInput, page.is_locked],
+    ['duplicate', 'Duplicate page', Copy],
+    ['export', 'Export Markdown', Download],
+    ['due', 'Set due date…', CalendarClock, page.is_locked],
+    ['properties', 'Page properties…', SlidersHorizontal, page.is_locked],
+    ['focus', focused ? 'Restore layout' : 'Focus mode', Columns2],
+    ['delete', 'Delete page…', Trash2, page.is_locked],
+  ];
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Page actions"
+        aria-expanded={Boolean(anchor)}
+        aria-haspopup="menu"
+        onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
+        className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-[var(--bg-tile)]"
+      >
+        <Ellipsis size={18} aria-hidden="true" />
+      </button>
+      {anchor && (
+        <NavigationDialog title="Page actions" anchor={anchor} onDismiss={() => setAnchor(null)}>
+          <div role="menu" aria-label="Page actions" onKeyDown={navigateMenu} className="p-1.5">
+            {actions.map(([action, label, Icon, disabled]) => {
+              if (action === 'focus' && !onFocus) return null;
+              return (
+                <button
+                  type="button"
+                  key={action}
+                  role="menuitem"
+                  disabled={disabled}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg enabled:hover:bg-[var(--bg-tile)] disabled:opacity-50"
+                  onClick={() => {
+                    setAnchor(null);
+                    if (action === 'focus') onFocus?.();
+                    else onAction(action);
+                  }}
+                >
+                  <Icon aria-hidden="true" size={15} />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </NavigationDialog>
+      )}
+    </>
+  );
+}
+
 export function NotebookStudioSection({
+  spaceName,
+  onRenamePage,
+  onPageAction,
   user,
   theme,
   onToggleTheme,
@@ -130,18 +282,23 @@ export function NotebookStudioSection({
   onDismissRateLimit,
   onNotify,
 }: NotebookStudioSectionProps) {
-  const [sourcesCollapsed, setSourcesCollapsed] = useState(false);
-  const [studioCollapsed, setStudioCollapsed] = useState(false);
-  const [splitPdfOpen, setSplitPdfOpen] = useState(initialSplitPdfOpen);
-  const [mobileTab, setMobileTab] = useState<'sources' | 'chat' | 'pdf' | 'studio'>('chat');
+  const { ref, width, layout, update, compact } = useWorkspaceLayout(
+    'notebook', user.id, activeWorkspace.id, initialSplitPdfOpen
+  );
+  const { sourcesCollapsed, focus, mobileTab, splitPdfOpen } = layout;
+  // Make room for the PDF without overwriting the normal three-panel preference.
+  const autoHideStudio = splitPdfOpen && width > 0 && width < 1340 && !sourcesCollapsed;
+  const studioCollapsed = layout.studioCollapsed || autoHideStudio;
+  const showStudio = () => {
+    if (compact) update({ mobileTab: 'studio' });
+    else update({
+      focus: 'split', studioCollapsed: false, sourcesCollapsed: sourcesCollapsed || autoHideStudio,
+    });
+  };
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    setSplitPdfOpen(initialSplitPdfOpen);
-  }, [initialSplitPdfOpen, activeWorkspace.id]);
 
   const [notesByWorkspace, setNotesByWorkspace] = useState<Record<string, SavedStudyNote[]>>({});
   const workspaceNotes = notesByWorkspace[activeWorkspace.id] ?? [];
@@ -157,20 +314,13 @@ export function NotebookStudioSection({
     .toUpperCase();
 
   const activateSplitPdf = () => {
-    setSplitPdfOpen(true);
-    setMobileTab('pdf');
-    if (window.innerWidth < 1560) {
-      setStudioCollapsed(true);
-    }
+    if (compact) update({ mobileTab: 'pdf' });
+    else update({ splitPdfOpen: true, focus: 'split' });
   };
 
   const handleToggleSplitPdf = () => {
-    if (splitPdfOpen) {
-      setSplitPdfOpen(false);
-      setStudioCollapsed(false);
-    } else {
-      activateSplitPdf();
-    }
+    if (splitPdfOpen && focus === 'split') update({ splitPdfOpen: false });
+    else activateSplitPdf();
   };
 
   const handleInlineCitationJump = (citation: Citation) => {
@@ -255,8 +405,111 @@ export function NotebookStudioSection({
 
   const nonFeaturedWorkspaces = workspaces.filter((w) => !w.is_featured);
 
+  const parent = workspaces.find((ws) => ws.id === activeWorkspace.parent_id);
+  const breadcrumb = [spaceName || 'Private', parent?.name].filter(Boolean).join(' / ');
+  const sources = (
+    <NotebookSourcesPanel
+      workspace={activeWorkspace}
+      documents={documents}
+      activeDocumentId={activeDocumentId}
+      className={compact ? 'w-full!' : ''}
+      collapsed={!compact && sourcesCollapsed}
+      onToggleCollapse={() => update(compact ? { mobileTab: 'chat' } : { sourcesCollapsed: !sourcesCollapsed })}
+      onToggleSource={onToggleSource}
+      onBulkToggleSources={onBulkToggleSources}
+      onOpenDocumentInPdf={handleInlineOpenDocInPdf}
+      onOpenUpload={onOpenUpload}
+      onOpenDocumentsManager={onOpenDocumentsView}
+    />
+  );
+  const studio = (
+    <NotebookStudioPanel
+      activeSourceCount={activeSourceCount}
+      artifacts={mediaArtifacts}
+      notes={workspaceNotes}
+      className={compact ? 'w-full!' : ''}
+      collapsed={!compact && studioCollapsed}
+      onToggleCollapse={() => {
+        if (compact) update({ mobileTab: 'chat' });
+        else if (studioCollapsed) showStudio();
+        else update({ studioCollapsed: true });
+      }}
+      onAddQuickNote={handleAddQuickNote}
+      onDeleteNote={handleDeleteNote}
+      onOpenExplainerStudio={onOpenExplainerStudio}
+      audioPlayer={audioPlayer}
+    />
+  );
+  const pdf = (
+    <div className="flex-1 min-w-0 h-full rounded-[20px] bg-[var(--bg-island)] border border-[var(--border-hairline)] overflow-hidden flex flex-col">
+      <div className="px-4 py-2.5 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-island)] shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Columns2 className="w-4 h-4 text-[var(--accent-sky)] shrink-0" />
+          <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+            {activeDocument ? activeDocument.original_filename : 'Source PDF Viewer'}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => update(compact ? { mobileTab: 'chat' } : { splitPdfOpen: false, focus: 'split' })}
+          aria-label="Close Split PDF pane"
+          title="Close Split PDF pane"
+          className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)] transition-colors shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="flex-1 min-h-0 flex overflow-hidden [&>*]:flex-1">
+        <PdfViewerPane
+          workspaceId={activeWorkspace.id}
+          document={activeDocument}
+          pageNumber={activePageNumber}
+          highlightedCitation={highlightedCitation}
+          onClearHighlightedCitation={onClearHighlightedCitation}
+          onChangePage={onChangePage}
+          onSelectionAction={(context) => {
+            onSelectionAction(context);
+            if (compact) update({ mobileTab: 'chat' });
+            else if (focus === 'pdf') update({ focus: 'split' });
+          }}
+          onOpenUpload={onOpenUpload}
+        />
+      </div>
+    </div>
+  );
+  const chat = (
+    <NotebookChatPanel
+      workspace={activeWorkspace}
+      messages={messages}
+      activeSourceCount={activeSourceCount}
+      composerValue={composerValue}
+      onComposerChange={onComposerChange}
+      onSubmitQuery={onSubmitQuery}
+      onClearConversation={onClearConversation}
+      onCitationJump={handleInlineCitationJump}
+      onRateMessage={onRateMessage}
+      onSaveToNote={handleSaveToNote}
+      onTriggerStudioAudio={() => {
+        showStudio();
+        audioPlayer.toggle(null);
+      }}
+      onOpenCustomize={() => onOpenCustomize(false)}
+      onSelectAllSources={() => onBulkToggleSources(true)}
+      isSubmitting={isSubmitting}
+      voiceState={voiceState}
+      interimTranscript={interimTranscript}
+      voiceError={voiceError}
+      onToggleVoice={onToggleVoice}
+      audioPlayer={audioPlayer}
+      rateLimitBanner={rateLimitBanner}
+      onDismissRateLimit={onDismissRateLimit}
+      onCopySuccess={(msg) => onNotify(msg, 'success')}
+    />
+  );
+
   return (
     <div
+      ref={ref}
       className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-[var(--bg-obsidian-canvas)] text-[var(--text-primary)] selection:bg-[#2563EB]/30 transition-colors"
       onClick={() => {
         if (wsMenuOpen) setWsMenuOpen(false);
@@ -276,16 +529,25 @@ export function NotebookStudioSection({
             <BrandLogo size={26} />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenCustomize(true)}
-            title="Click to rename or customize workspace"
-            className="text-[15px] sm:text-[18px] font-medium tracking-[-0.015em] text-[var(--text-primary)] hover:bg-[var(--bg-tile)] px-2 py-1 -ml-1 rounded-lg truncate max-w-[165px] sm:max-w-[320px] md:max-w-[380px] transition-colors text-left"
-          >
-            {activeWorkspace.name}
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              disabled={activeWorkspace.is_locked}
+              aria-label="Customize page icon"
+              onClick={() => onOpenCustomize(false)}
+              className="shrink-0"
+            >
+              <WorkspaceTactileIcon icon={activeWorkspace.icon} size={24} />
+            </button>
+          )}
+          <PageTitle
+            key={activeWorkspace.id}
+            page={activeWorkspace}
+            breadcrumb={breadcrumb}
+            onRename={onRenamePage}
+            onError={(message) => onNotify(message, 'error')}
+          />
 
-          {/* Subtle CS302 / Private pill badge + quick workspace switcher */}
           <div className="relative hidden md:flex items-center shrink-0">
             <button
               type="button"
@@ -298,12 +560,9 @@ export function NotebookStudioSection({
               aria-expanded={wsMenuOpen}
               className="h-7 px-2.5 rounded-full bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors"
             >
-              <Lock className="w-3 h-3 text-[var(--text-muted)]" />
-              <span className="font-mono-code text-[var(--text-primary)]">
+              <span className="max-w-20 truncate font-mono-code text-[var(--text-primary)]">
                 {activeWorkspace.subject_code}
               </span>
-              <span className="text-[var(--text-muted)]">·</span>
-              <span className="text-[var(--text-muted)]">Private</span>
               <ChevronDown className="w-3 h-3 text-[var(--text-muted)]" />
             </button>
 
@@ -358,10 +617,9 @@ export function NotebookStudioSection({
           </div>
         </div>
 
-        {/* Right: Gemini Free Tier, Quota: OK, Split PDF, Customize, Theme Toggle, Settings Gear, Avatar */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
           <div
-            className="hidden xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--bg-island)] border border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
+            className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--bg-island)] border border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
             title="Sole LLM provider: Google Gemini Free Tier"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-sky)]" />
@@ -377,34 +635,42 @@ export function NotebookStudioSection({
             <span
               className="w-2 h-2 rounded-full"
               style={{
-                backgroundColor: quotaNearLimit ? 'var(--status-warning)' : 'var(--status-success)',
+                backgroundColor: quotaNearLimit ? 'var(--status-warning)' : quota ? 'var(--status-success)' : 'var(--text-muted)',
               }}
               aria-hidden="true"
             />
             <span className="font-mono-code text-[11.5px]">
-              {quotaNearLimit ? 'Quota: Cooldown' : 'Quota: OK'}
+              {quotaNearLimit ? 'Quota: Cooldown' : quota ? 'Quota: OK' : 'Quota'}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleToggleSplitPdf}
-            aria-pressed={splitPdfOpen}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-medium whitespace-nowrap transition-colors ${
-              splitPdfOpen
-                ? 'bg-[var(--accent-soft)] border-[var(--accent-sky)]/40 text-[var(--accent-sky)]'
-                : 'bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border-[var(--border-subtle)] text-[var(--text-primary)]'
-            }`}
-          >
-            <Columns2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Split PDF</span>
-            <span className="sm:hidden">PDF</span>
-          </button>
-
+          {!compact && (
+            <>
+              <PanelFocusControls focus={focus} onFocus={(next) => update({ focus: next })} />
+              <button
+                type="button"
+                onClick={handleToggleSplitPdf}
+                aria-pressed={splitPdfOpen && focus === 'split'}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-medium whitespace-nowrap bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border-[var(--border-subtle)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-sky)]"
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                Split PDF
+              </button>
+            </>
+          )}
+          <PageMenu
+            key={activeWorkspace.id}
+            page={activeWorkspace}
+            onAction={onPageAction}
+            focused={focus !== 'split'}
+            onFocus={compact ? undefined : () => update({ focus: focus === 'split' ? 'chat' : 'split' })}
+          />
           <button
             type="button"
             onClick={() => onOpenCustomize(false)}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] text-[12.5px] font-medium text-[var(--text-primary)] whitespace-nowrap transition-colors"
+            disabled={activeWorkspace.is_locked}
+            aria-label="Customize"
+            className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 disabled:opacity-50 rounded-full bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] text-[12.5px] font-medium text-[var(--text-primary)] whitespace-nowrap transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             <span className="hidden sm:inline">Customize</span>
@@ -416,7 +682,7 @@ export function NotebookStudioSection({
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors shrink-0"
+            className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors shrink-0"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 text-[#FDD663]" />
@@ -471,279 +737,35 @@ export function NotebookStudioSection({
         </div>
       </header>
 
-      {/* Mobile / Tablet Tab Switcher (< 1024px) */}
-      <div
-        role="tablist"
-        aria-label="Workspace mobile panels"
-        className="lg:hidden mx-3 mb-2 grid grid-cols-4 p-1 rounded-full bg-[var(--bg-island)] border border-[var(--border-subtle)] shrink-0"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileTab === 'sources'}
-          onClick={() => setMobileTab('sources')}
-          className={`py-1.5 rounded-full text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-            mobileTab === 'sources'
-              ? 'bg-[var(--bg-tile)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>Sources</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileTab === 'chat'}
-          onClick={() => setMobileTab('chat')}
-          className={`py-1.5 rounded-full text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-            mobileTab === 'chat'
-              ? 'bg-[var(--bg-tile)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>Chat</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileTab === 'pdf'}
-          onClick={() => setMobileTab('pdf')}
-          className={`py-1.5 rounded-full text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-            mobileTab === 'pdf'
-              ? 'bg-[var(--bg-tile)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>PDF</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileTab === 'studio'}
-          onClick={() => setMobileTab('studio')}
-          className={`py-1.5 rounded-full text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-            mobileTab === 'studio'
-              ? 'bg-[var(--bg-tile)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Film className="w-3.5 h-3.5" />
-          <span>Studio</span>
-        </button>
-      </div>
-
-      {/* Desktop Floating Island Stage */}
-      <div className="hidden lg:flex flex-1 min-h-0 gap-3 px-3 pb-3 overflow-hidden">
-        <NotebookSourcesPanel
-          workspace={activeWorkspace}
-          documents={documents}
-          activeDocumentId={activeDocumentId}
-          collapsed={sourcesCollapsed}
-          onToggleCollapse={() => setSourcesCollapsed((c) => !c)}
-          onToggleSource={onToggleSource}
-          onBulkToggleSources={onBulkToggleSources}
-          onOpenDocumentInPdf={handleInlineOpenDocInPdf}
-          onOpenUpload={onOpenUpload}
-          onOpenDocumentsManager={onOpenDocumentsView}
-        />
-
-        {splitPdfOpen ? (
-          <div className="flex-1 min-w-0 flex gap-3 overflow-hidden">
-            {/* Inline Split PDF Floating Island (48%) */}
-            <div className="w-[48%] min-w-[340px] h-full rounded-[20px] bg-[var(--bg-island)] border border-[var(--border-hairline)] overflow-hidden flex flex-col">
-              <div className="px-4 py-2.5 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-island)] shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Columns2 className="w-4 h-4 text-[var(--accent-sky)] shrink-0" />
-                  <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
-                    {activeDocument ? activeDocument.original_filename : 'Source PDF Viewer'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSplitPdfOpen(false);
-                    setStudioCollapsed(false);
-                  }}
-                  aria-label="Close Split PDF pane"
-                  title="Close Split PDF pane"
-                  className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)] transition-colors shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 min-h-0 flex overflow-hidden">
-                <PdfViewerPane
-                  workspaceId={activeWorkspace.id}
-                  document={activeDocument}
-                  pageNumber={activePageNumber}
-                  highlightedCitation={highlightedCitation}
-                  onClearHighlightedCitation={onClearHighlightedCitation}
-                  onChangePage={onChangePage}
-                  onSelectionAction={onSelectionAction}
-                  onOpenUpload={onOpenUpload}
-                />
-              </div>
-            </div>
-
-            {/* Chat Island (52%) */}
-            <div className="flex-1 min-w-0 h-full flex overflow-hidden">
-              <NotebookChatPanel
-                workspace={activeWorkspace}
-                messages={messages}
-                activeSourceCount={activeSourceCount}
-                composerValue={composerValue}
-                onComposerChange={onComposerChange}
-                onSubmitQuery={onSubmitQuery}
-                onClearConversation={onClearConversation}
-                onCitationJump={handleInlineCitationJump}
-                onRateMessage={onRateMessage}
-                onSaveToNote={handleSaveToNote}
-                onTriggerStudioAudio={() => {
-                  setStudioCollapsed(false);
-                  audioPlayer.toggle(null);
-                }}
-                onOpenCustomize={() => onOpenCustomize(false)}
-                onSelectAllSources={() => onBulkToggleSources(true)}
-                isSubmitting={isSubmitting}
-                voiceState={voiceState}
-                interimTranscript={interimTranscript}
-                voiceError={voiceError}
-                onToggleVoice={onToggleVoice}
-                audioPlayer={audioPlayer}
-                rateLimitBanner={rateLimitBanner}
-                onDismissRateLimit={onDismissRateLimit}
-                onCopySuccess={(msg) => onNotify(msg, 'success')}
-              />
-            </div>
+      {compact ? (
+        <>
+          <PanelTabs
+            view="notebook"
+            active={mobileTab}
+            onChange={(tab) => update({ mobileTab: tab })}
+            sourceCount={activeSourceCount}
+          />
+          <div
+            role="tabpanel"
+            id="active-mobile-panel"
+            aria-labelledby={`panel-tab-${mobileTab}`}
+            className="flex-1 min-h-0 px-2 pb-2 overflow-hidden flex"
+          >
+            {({ sources, studio, chat, pdf })[mobileTab]}
           </div>
-        ) : (
-          <NotebookChatPanel
-            workspace={activeWorkspace}
-            messages={messages}
-            activeSourceCount={activeSourceCount}
-            composerValue={composerValue}
-            onComposerChange={onComposerChange}
-            onSubmitQuery={onSubmitQuery}
-            onClearConversation={onClearConversation}
-            onCitationJump={handleInlineCitationJump}
-            onRateMessage={onRateMessage}
-            onSaveToNote={handleSaveToNote}
-            onTriggerStudioAudio={() => {
-              setStudioCollapsed(false);
-              audioPlayer.toggle(null);
-            }}
-            onOpenCustomize={() => onOpenCustomize(false)}
-            onSelectAllSources={() => onBulkToggleSources(true)}
-            isSubmitting={isSubmitting}
-            voiceState={voiceState}
-            interimTranscript={interimTranscript}
-            voiceError={voiceError}
-            onToggleVoice={onToggleVoice}
-            audioPlayer={audioPlayer}
-            rateLimitBanner={rateLimitBanner}
-            onDismissRateLimit={onDismissRateLimit}
-            onCopySuccess={(msg) => onNotify(msg, 'success')}
+        </>
+      ) : (
+        <div className="flex flex-1 min-h-0 gap-3 px-3 pb-3 overflow-hidden">
+          {focus === 'split' && sources}
+          <WorkspacePanels
+            layout={layout}
+            onResize={(pdfWidthPct) => update({ pdfWidthPct })}
+            pdf={pdf}
+            chat={chat}
           />
-        )}
-
-        <NotebookStudioPanel
-          activeSourceCount={activeSourceCount}
-          artifacts={mediaArtifacts}
-          notes={workspaceNotes}
-          collapsed={studioCollapsed}
-          onToggleCollapse={() => setStudioCollapsed((c) => !c)}
-          onAddQuickNote={handleAddQuickNote}
-          onDeleteNote={handleDeleteNote}
-          onOpenExplainerStudio={onOpenExplainerStudio}
-          audioPlayer={audioPlayer}
-        />
-      </div>
-
-      {/* Mobile Active Floating Island */}
-      <div className="lg:hidden flex-1 min-h-0 px-3 pb-3 overflow-hidden flex">
-        {mobileTab === 'sources' && (
-          <NotebookSourcesPanel
-            workspace={activeWorkspace}
-            documents={documents}
-            activeDocumentId={activeDocumentId}
-            collapsed={false}
-            onToggleCollapse={() => {}}
-            onToggleSource={onToggleSource}
-            onBulkToggleSources={onBulkToggleSources}
-            onOpenDocumentInPdf={handleInlineOpenDocInPdf}
-            onOpenUpload={onOpenUpload}
-            onOpenDocumentsManager={onOpenDocumentsView}
-          />
-        )}
-
-        {mobileTab === 'chat' && (
-          <NotebookChatPanel
-            workspace={activeWorkspace}
-            messages={messages}
-            activeSourceCount={activeSourceCount}
-            composerValue={composerValue}
-            onComposerChange={onComposerChange}
-            onSubmitQuery={onSubmitQuery}
-            onClearConversation={onClearConversation}
-            onCitationJump={handleInlineCitationJump}
-            onRateMessage={onRateMessage}
-            onSaveToNote={handleSaveToNote}
-            onTriggerStudioAudio={() => {
-              setMobileTab('studio');
-              audioPlayer.toggle(null);
-            }}
-            onOpenCustomize={() => onOpenCustomize(false)}
-            onSelectAllSources={() => onBulkToggleSources(true)}
-            isSubmitting={isSubmitting}
-            voiceState={voiceState}
-            interimTranscript={interimTranscript}
-            voiceError={voiceError}
-            onToggleVoice={onToggleVoice}
-            audioPlayer={audioPlayer}
-            rateLimitBanner={rateLimitBanner}
-            onDismissRateLimit={onDismissRateLimit}
-            onCopySuccess={(msg) => onNotify(msg, 'success')}
-          />
-        )}
-
-        {mobileTab === 'pdf' && (
-          <div className="flex-1 min-w-0 h-full rounded-[20px] bg-[var(--bg-island)] border border-[var(--border-hairline)] overflow-hidden flex">
-            <PdfViewerPane
-              workspaceId={activeWorkspace.id}
-              document={activeDocument}
-              pageNumber={activePageNumber}
-              highlightedCitation={highlightedCitation}
-              onClearHighlightedCitation={onClearHighlightedCitation}
-              onChangePage={onChangePage}
-              onSelectionAction={(ctx) => {
-                onSelectionAction(ctx);
-                setMobileTab('chat');
-              }}
-              onOpenUpload={onOpenUpload}
-            />
-          </div>
-        )}
-
-        {mobileTab === 'studio' && (
-          <NotebookStudioPanel
-            activeSourceCount={activeSourceCount}
-            artifacts={mediaArtifacts}
-            notes={workspaceNotes}
-            collapsed={false}
-            onToggleCollapse={() => {}}
-            onAddQuickNote={handleAddQuickNote}
-            onDeleteNote={handleDeleteNote}
-            onOpenExplainerStudio={onOpenExplainerStudio}
-            audioPlayer={audioPlayer}
-          />
-        )}
-      </div>
+          {focus === 'split' && studio}
+        </div>
+      )}
     </div>
   );
 }

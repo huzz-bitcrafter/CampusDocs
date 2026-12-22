@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, FileText, MessageSquare } from 'lucide-react';
+import { PanelFocusControls, PanelTabs, useWorkspaceLayout, WorkspacePanels } from '../components/layout/WorkspacePanels';
 import type {
   Citation,
   Conversation,
@@ -103,80 +102,101 @@ export function WorkspacePage({
   onOpenSettings,
   onCopySuccess,
 }: WorkspacePageProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [pdfWidthPct, setPdfWidthPct] = useState(48);
-  const [mobileTab, setMobileTab] = useState<'sources' | 'pdf' | 'chat'>('chat');
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
-
+  const { ref, layout, update, compact } = useWorkspaceLayout(
+    'workspace', activeWorkspace.user_id, activeWorkspace.id
+  );
+  const { focus, mobileTab } = layout;
+  const showSources = !compact && !layout.sourcesCollapsed && focus === 'split';
   const usableDocs = documents.filter(
     (d) => d.status === 'ready' || d.status === 'low_quality_warning'
   );
 
-  // Draggable 4px split divider
-  const handleDividerPointerDown = useCallback(() => {
-    draggingRef.current = true;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-  }, []);
-
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      if (!draggingRef.current || !stageRef.current) return;
-      const rect = stageRef.current.getBoundingClientRect();
-      const pct = ((e.clientX - rect.left) / rect.width) * 100;
-      setPdfWidthPct(Math.max(30, Math.min(68, pct)));
-    };
-    const onUp = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
-
   const handleSelectionAction = (ctx: QuerySelectedContext) => {
     const prompt = `${ctx.action ?? 'Explain'} this passage from ${ctx.file_name} (p. ${ctx.page_number}): "${ctx.excerpt.slice(0, 140)}..."`;
     onSubmitQuery(prompt, ctx);
-    setMobileTab('chat');
+    if (compact) update({ mobileTab: 'chat' });
+    else if (focus === 'pdf') update({ focus: 'split' });
+  };
+
+  const revealPdf = () => {
+    if (compact) update({ mobileTab: 'pdf' });
+    else if (focus === 'chat') update({ focus: 'split' });
+  };
+
+  const showDocument = (id: string) => {
+    onSelectDocumentToView(id, 1);
+    revealPdf();
   };
 
   const handleCitationJumpMobileSafe = (citation: Citation) => {
     onCitationJump(citation);
-    if (window.innerWidth < 1024) {
-      setMobileTab('pdf');
-    }
+    revealPdf();
   };
 
-  return (
-    <div className="flex-1 flex min-w-0 h-full overflow-hidden">
-      {/* Desktop Collapsible 256px Conversation & Sources Sidebar */}
-      {!sidebarCollapsed && (
-        <ConversationSidebar
-          workspace={activeWorkspace}
-          conversations={conversations}
-          activeConversationId={activeConversationId}
-          onSelectConversation={onSelectConversation}
-          onNewConversation={onNewConversation}
-          onDeleteConversation={onDeleteConversation}
-          documents={documents}
-          activeDocumentId={activeDocument?.id ?? null}
-          onSelectDocumentToView={(id) => onSelectDocumentToView(id, 1)}
-          onToggleSource={onToggleSource}
-          onBulkToggleSources={onBulkToggleSources}
-          onOpenUpload={onOpenUpload}
-          onCollapse={() => setSidebarCollapsed(true)}
-          className="hidden lg:flex"
-        />
-      )}
+  const sources = (
+    <ConversationSidebar
+      workspace={activeWorkspace}
+      conversations={conversations}
+      activeConversationId={activeConversationId}
+      onSelectConversation={(id) => {
+        onSelectConversation(id);
+        if (compact || focus === 'pdf') update({ mobileTab: 'chat', focus: 'split' });
+      }}
+      onNewConversation={() => {
+        onNewConversation();
+        if (compact || focus === 'pdf') update({ mobileTab: 'chat', focus: 'split' });
+      }}
+      onDeleteConversation={onDeleteConversation}
+      documents={documents}
+      activeDocumentId={activeDocument?.id ?? null}
+      onSelectDocumentToView={showDocument}
+      onToggleSource={onToggleSource}
+      onBulkToggleSources={onBulkToggleSources}
+      onOpenUpload={onOpenUpload}
+      onCollapse={compact ? undefined : () => update({ sourcesCollapsed: true })}
+      className={compact ? 'w-full! border-r-0' : ''}
+    />
+  );
+  const pdf = (
+    <PdfViewerPane
+      workspaceId={activeWorkspace.id}
+      document={activeDocument}
+      pageNumber={activePageNumber}
+      highlightedCitation={highlightedCitation}
+      onClearHighlightedCitation={onClearHighlightedCitation}
+      onChangePage={onChangePage}
+      onSelectionAction={handleSelectionAction}
+      onOpenUpload={onOpenUpload}
+    />
+  );
+  const chat = (
+    <ChatPanel
+      workspace={activeWorkspace}
+      messages={messages}
+      activeSourceCount={activeSourceCount}
+      composerValue={composerValue}
+      onComposerChange={onComposerChange}
+      onSubmitQuery={(q) => onSubmitQuery(q)}
+      onClearConversation={onNewConversation}
+      onCitationJump={handleCitationJumpMobileSafe}
+      onRateMessage={onRateMessage}
+      onCreateExplainerFromMessage={onCreateExplainerFromMessage}
+      onSelectAllSources={() => onBulkToggleSources(true)}
+      isSubmitting={isSubmitting}
+      voiceState={voiceState}
+      interimTranscript={interimTranscript}
+      voiceError={voiceError}
+      onToggleVoice={onToggleVoice}
+      audioPlayer={audioPlayer}
+      rateLimitBanner={rateLimitBanner}
+      onDismissRateLimit={onDismissRateLimit}
+      onCopySuccess={onCopySuccess}
+    />
+  );
 
-      {/* Right Main Area: Top Header + Split Stage */}
+  return (
+    <div ref={ref} className="flex-1 flex min-w-0 h-full overflow-hidden">
+      {showSources && sources}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <TopHeaderBar
           workspaces={workspaces}
@@ -187,184 +207,46 @@ export function WorkspacePage({
           quota={quota}
           activeDocument={activeDocument}
           availableDocuments={usableDocs}
-          onSelectActiveDocument={(id) => onSelectDocumentToView(id, 1)}
+          onSelectActiveDocument={showDocument}
           onOpenDocumentsView={onOpenDocumentsView}
           onToggleStudio={onToggleStudio}
           studioOpen={studioOpen}
           onOpenSettings={onOpenSettings}
-          sidebarCollapsed={sidebarCollapsed}
-          onExpandSidebar={() => setSidebarCollapsed(false)}
+          sidebarCollapsed={!compact && !showSources}
+          onExpandSidebar={() => update({ sourcesCollapsed: false, focus: 'split' })}
           rateLimitActive={Boolean(rateLimitBanner)}
         />
 
-        {/* Mobile / Tablet 3-Tab Switcher (< 1024px) */}
-        <div
-          role="tablist"
-          aria-label="Workspace mobile sections"
-          className="lg:hidden grid grid-cols-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] shrink-0"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === 'sources'}
-            onClick={() => setMobileTab('sources')}
-            className={`py-2.5 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              mobileTab === 'sources'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                : 'border-transparent text-[var(--text-secondary)]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            Sources ({activeSourceCount})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === 'pdf'}
-            onClick={() => setMobileTab('pdf')}
-            className={`py-2.5 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              mobileTab === 'pdf'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                : 'border-transparent text-[var(--text-secondary)]'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            PDF Viewer
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === 'chat'}
-            onClick={() => setMobileTab('chat')}
-            className={`py-2.5 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              mobileTab === 'chat'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                : 'border-transparent text-[var(--text-secondary)]'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            Chat
-          </button>
-        </div>
-
-        {/* Desktop Locked Split Stage (48% PDF + 4px Divider + 52% Chat) */}
-        <div ref={stageRef} className="hidden lg:flex flex-1 min-h-0 overflow-hidden">
-          <div style={{ width: `${pdfWidthPct}%` }} className="h-full min-w-0">
-            <PdfViewerPane
-              workspaceId={activeWorkspace.id}
-              document={activeDocument}
-              pageNumber={activePageNumber}
-              highlightedCitation={highlightedCitation}
-              onClearHighlightedCitation={onClearHighlightedCitation}
-              onChangePage={onChangePage}
-              onSelectionAction={handleSelectionAction}
-              onOpenUpload={onOpenUpload}
+        {compact ? (
+          <>
+            <PanelTabs
+              view="workspace"
+              active={mobileTab}
+              onChange={(tab) => update({ mobileTab: tab })}
+              sourceCount={activeSourceCount}
             />
-          </div>
-
-          {/* 4px Resizable Split Divider */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize PDF viewer and chat panels"
-            onMouseDown={handleDividerPointerDown}
-            className="w-[4px] shrink-0 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--accent-primary)] transition-colors"
-            title="Drag to resize PDF viewer and Chat panel"
-          />
-
-          <div style={{ width: `${100 - pdfWidthPct}%` }} className="h-full min-w-0">
-            <ChatPanel
-              workspace={activeWorkspace}
-              messages={messages}
-              activeSourceCount={activeSourceCount}
-              composerValue={composerValue}
-              onComposerChange={onComposerChange}
-              onSubmitQuery={(q) => onSubmitQuery(q)}
-              onClearConversation={onNewConversation}
-              onCitationJump={handleCitationJumpMobileSafe}
-              onRateMessage={onRateMessage}
-              onCreateExplainerFromMessage={onCreateExplainerFromMessage}
-              onSelectAllSources={() => onBulkToggleSources(true)}
-              isSubmitting={isSubmitting}
-              voiceState={voiceState}
-              interimTranscript={interimTranscript}
-              voiceError={voiceError}
-              onToggleVoice={onToggleVoice}
-              audioPlayer={audioPlayer}
-              rateLimitBanner={rateLimitBanner}
-              onDismissRateLimit={onDismissRateLimit}
-              onCopySuccess={onCopySuccess}
+            <div
+              role="tabpanel"
+              id="active-mobile-panel"
+              aria-labelledby={`panel-tab-${mobileTab}`}
+              className="flex-1 min-h-0 overflow-hidden"
+            >
+              {mobileTab === 'sources' ? sources : mobileTab === 'pdf' ? pdf : chat}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-end gap-2 px-3 py-1 border-b border-[var(--border-subtle)]">
+              <PanelFocusControls focus={focus} onFocus={(next) => update({ focus: next })} />
+            </div>
+            <WorkspacePanels
+              layout={layout}
+              onResize={(pdfWidthPct) => update({ pdfWidthPct })}
+              pdf={pdf}
+              chat={chat}
             />
-          </div>
-        </div>
-
-        {/* Mobile / Tablet Active Tab Stage */}
-        <div className="flex-1 min-h-0 overflow-hidden lg:hidden">
-          {mobileTab === 'sources' && (
-            <ConversationSidebar
-              workspace={activeWorkspace}
-              conversations={conversations}
-              activeConversationId={activeConversationId}
-              onSelectConversation={(id) => {
-                onSelectConversation(id);
-                setMobileTab('chat');
-              }}
-              onNewConversation={() => {
-                onNewConversation();
-                setMobileTab('chat');
-              }}
-              onDeleteConversation={onDeleteConversation}
-              documents={documents}
-              activeDocumentId={activeDocument?.id ?? null}
-              onSelectDocumentToView={(id) => {
-                onSelectDocumentToView(id, 1);
-                setMobileTab('pdf');
-              }}
-              onToggleSource={onToggleSource}
-              onBulkToggleSources={onBulkToggleSources}
-              onOpenUpload={onOpenUpload}
-              className="w-full border-r-0"
-            />
-          )}
-
-          {mobileTab === 'pdf' && (
-            <PdfViewerPane
-              workspaceId={activeWorkspace.id}
-              document={activeDocument}
-              pageNumber={activePageNumber}
-              highlightedCitation={highlightedCitation}
-              onClearHighlightedCitation={onClearHighlightedCitation}
-              onChangePage={onChangePage}
-              onSelectionAction={handleSelectionAction}
-              onOpenUpload={onOpenUpload}
-            />
-          )}
-
-          {mobileTab === 'chat' && (
-            <ChatPanel
-              workspace={activeWorkspace}
-              messages={messages}
-              activeSourceCount={activeSourceCount}
-              composerValue={composerValue}
-              onComposerChange={onComposerChange}
-              onSubmitQuery={(q) => onSubmitQuery(q)}
-              onClearConversation={onNewConversation}
-              onCitationJump={handleCitationJumpMobileSafe}
-              onRateMessage={onRateMessage}
-              onCreateExplainerFromMessage={onCreateExplainerFromMessage}
-              onSelectAllSources={() => onBulkToggleSources(true)}
-              isSubmitting={isSubmitting}
-              voiceState={voiceState}
-              interimTranscript={interimTranscript}
-              voiceError={voiceError}
-              onToggleVoice={onToggleVoice}
-              audioPlayer={audioPlayer}
-              rateLimitBanner={rateLimitBanner}
-              onDismissRateLimit={onDismissRateLimit}
-              onCopySuccess={onCopySuccess}
-            />
-          )}
-        </div>
+          </>
+        )}
       </div>
     </div>
   );
