@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SettingsModal } from '../components/common/SettingsModal';
+import { QuotaMeters, SettingsModal } from '../components/common/SettingsModal';
 import { UploadDropzone } from '../components/documents/UploadDropzone';
 import { runSafeDocumentToggle } from '../pages/DocumentsManagerPage';
 import { CampusDocsApiError } from '../types/api';
@@ -47,6 +47,14 @@ describe('apiClient live mode glue', () => {
     expect(apiClient.getMediaDownloadUrl('ws1', 'art1')).toBe(
       'http://localhost:8000/api/v1/workspaces/ws1/media/art1/download?access_token=jwt-abc-123'
     );
+  });
+
+  it('keeps bearer credentials away from external covers and malformed URLs', async () => {
+    const { appendAccessToken, hydrateCoverImageUrl } = await import('./client');
+    const external = 'https://cdn.example.edu/media/photo.jpg';
+    expect(hydrateCoverImageUrl(external, 'private')).toBe(external);
+    expect(appendAccessToken('//example.edu/media', 'private')).toBe('//example.edu/media');
+    expect(appendAccessToken('bad url', 'private')).toBe('bad url');
   });
 
   it('hydrates relative cover_image_url on reads and strips token before PATCH', async () => {
@@ -264,10 +272,15 @@ describe('apiClient live mode glue', () => {
     );
   });
 
-  it('SettingsModal falls back to gemini-3.5-flash-lite and 0% saved when quota is absent', () => {
+  it('SettingsModal shows the signed-in profile while waiting for real quota data', () => {
     const html = renderToStaticMarkup(
       createElement(SettingsModal, {
         isOpen: true,
+        user: {
+          id: 'u1', email: 'test@example.com', full_name: 'Alex Lee',
+          daily_flashcard_goal: 42, created_at: '2026-12-14T00:00:00Z',
+        },
+        onUpdateProfile: async () => {},
         onClose: () => {},
         theme: 'dark',
         onSetTheme: () => {},
@@ -279,10 +292,30 @@ describe('apiClient live mode glue', () => {
         onToggleSimulate429: () => {},
       })
     );
-    expect(html).toContain('gemini-3.5-flash-lite');
-    expect(html).toContain('0% saved');
-    expect(html).not.toContain('gemini-2.5-flash');
-    expect(html).not.toContain('34%');
+    expect(html).toContain('Alex Lee');
+    expect(html).toContain('value="42"');
+    expect(html).toContain('Loading quota…');
+    expect(html).not.toContain('gemini-');
+    expect(html).not.toContain('% saved');
+    expect(html).not.toContain('(RPM)');
+  });
+
+  it('shows quota limits and cache hits from the response, including tokens per minute', () => {
+    const html = renderToStaticMarkup(
+      createElement(QuotaMeters, {
+        quota: {
+          model: 'current-model', tier: 'Free Tier', last_429_at: null,
+          rpm_used: 0, rpm_limit: 5, rpd_used: 23, rpd_limit: 50,
+          tpm_used: 6400, tpm_limit: 12000, cache_hit_rate: 0.28,
+        },
+      })
+    );
+    expect(html).toContain('current-model');
+    expect(html).toContain('0 / 5');
+    expect(html).toContain('23 / 50');
+    expect(html).toContain('Tokens / Minute (TPM)');
+    expect(html).toContain('6400 / 12000');
+    expect(html).toContain('28% saved');
   });
 
   it('UploadDropzone displays .pdf without literal markdown backticks', () => {

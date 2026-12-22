@@ -27,6 +27,7 @@ from app.db.models import Conversation, MediaArtifact, Message, Workspace
 from app.db.session import create_db_engine
 from app.schemas.chat import AudioOverviewPayloadOut
 from app.services.llm_service import GeminiClient
+from app.services.workspace_tree import require_ai_enabled, require_unlocked
 
 logger = logging.getLogger("campusdocs.audio")
 
@@ -505,7 +506,9 @@ def prepare_audio_overview_artifact(
             status_code=404,
         )
 
-    msg, conv, _ws = row
+    msg, conv, workspace = row
+    require_unlocked(workspace)
+    require_ai_enabled(workspace)
     if msg.role != "assistant" or msg.insufficient_evidence:
         raise AppError(
             code="MEDIA_GENERATION_FAILED",

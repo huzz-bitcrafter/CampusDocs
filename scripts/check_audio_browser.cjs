@@ -109,8 +109,11 @@ async function verify(page) {
   await playing(reused);
   assert.equal(downloads.length, 1);
 
+  const notebook = page.url();
+  assert.match(new URL(notebook).pathname, /^\/learn\/[a-z0-9-]+$/i);
   await page.reload();
-  await open();
+  await button('Replay audio overview').waitFor();
+  assert.equal(page.url(), notebook);
   await page.evaluate(() => { window.blockOnce = true; });
   const restored = await start(button('Replay audio overview'));
   assert.equal(restored.artifact_id, pending.artifact_id);
@@ -132,8 +135,11 @@ async function verify(page) {
     assert.notEqual(changed.artifact_id, pending.artifact_id);
     assert.equal(changed.voice_id, other);
     await playing(changed);
+    const splitUrl = page.url();
     await page.reload();
-    await open();
+    await button('Replay audio overview').waitFor();
+    assert.equal(page.url(), splitUrl);
+    await button(/Notebook 3-Pane Studio/).click();
     await page.waitForFunction(id => [...document.querySelectorAll('select')].some(el => el.value === id), other);
     assert.equal(await picker.inputValue(), other);
   } else {

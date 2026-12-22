@@ -85,6 +85,17 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("login", "POST", "/api/v1/auth/login", "AuthResponse", False),
         ("logout", "POST", "/api/v1/auth/logout", "void", False),
         ("me", "GET", "/api/v1/auth/me", "User", False),
+        ("updateProfile", "PATCH", "/api/v1/auth/me", "User", False),
+        ("getSpaces", "GET", "/api/v1/spaces", "Space[]", False),
+        ("getSpace", "GET", "/api/v1/spaces/{sid}", "Space", False),
+        ("createSpace", "POST", "/api/v1/spaces", "Space", False),
+        ("updateSpace", "PATCH", "/api/v1/spaces/{sid}", "Space", False),
+        ("deleteSpace", "DELETE", "/api/v1/spaces/{sid}", "void", False),
+        ("getFiles", "GET", "/api/v1/files", "LibraryFile[]", False),
+        ("touchWorkspace", "POST", "/api/v1/workspaces/{wid}/touch", "Workspace", False),
+        ("duplicateWorkspace", "POST", "/api/v1/workspaces/{wid}/duplicate", "Workspace", False),
+        ("downloadDocument", "GET", "/api/v1/workspaces/{wid}/documents/{did}/file", "FileResponse", False),
+        ("exportMarkdown", "GET", "/api/v1/workspaces/{wid}/export/markdown", "text/markdown", False),
         ("getWorkspaces", "GET", "/api/v1/workspaces", "Workspace[]", False),
         ("createWorkspace", "POST", "/api/v1/workspaces", "Workspace", False),
         ("updateWorkspace", "PATCH", "/api/v1/workspaces/{wid}", "Workspace", False),
@@ -180,6 +191,7 @@ def audit_openapi(openapi: dict[str, Any], ts_interfaces: dict[str, list[str]]) 
     schemas = openapi.get("components", {}).get("schemas", {})
     schema_pairs = {
         "User": "UserOut",
+        "Space": "SpaceOut",
         "AuthResponse": "AuthResponse",
         "Workspace": "WorkspaceOut",
         "DocumentItem": "DocumentOut",
@@ -349,6 +361,29 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
         assert media_list.status_code == 200
         assert media_list.json() == []
         results["checks"]["workspace_customization_and_media"] = "PASS"
+        profile = client.patch(f"{api}/auth/me", json={"daily_flashcard_goal": 15}, headers=headers)
+        assert profile.status_code == 200 and profile.json()["daily_flashcard_goal"] == 15
+        space = client.post(f"{api}/spaces", json={"name": "First term"}, headers=headers)
+        assert space.status_code == 201, space.text
+        sid = space.json()["id"]
+        assert set(ts_interfaces["Space"]).issubset(space.json().keys())
+        assert client.get(f"{api}/spaces/{sid}", headers=headers).json()["name"] == "First term"
+        assert client.get(f"{api}/spaces", headers=headers).json()[0]["id"] == sid
+        renamed = client.patch(f"{api}/spaces/{sid}", json={"name": "Second term"}, headers=headers)
+        assert renamed.json()["name"] == "Second term"
+        moved = client.patch(f"{api}/workspaces/{wid}", json={"space_id": sid, "is_starred": True}, headers=headers)
+        assert moved.status_code == 200, moved.text
+        assert moved.json()["space_id"] == sid and moved.json()["is_starred"]
+        touched = client.post(f"{api}/workspaces/{wid}/touch", headers=headers)
+        assert touched.json()["last_opened_at"] and touched.json()["updated_at"] == moved.json()["updated_at"]
+        exported = client.get(f"{api}/workspaces/{wid}/export/markdown", headers=headers)
+        assert exported.headers["content-type"].startswith("text/markdown") and ws_json["name"] in exported.text
+        copy = client.post(f"{api}/workspaces/{wid}/duplicate", headers=headers)
+        assert copy.status_code == 201 and copy.json()["space_id"] == sid
+        assert client.delete(f"{api}/workspaces/{copy.json()['id']}", headers=headers).status_code == 204
+        assert client.delete(f"{api}/spaces/{sid}", headers=headers).status_code == 204
+        assert client.get(f"{api}/workspaces", headers=headers).json()[0]["space_id"] is None
+        results["checks"]["page_lifecycle_and_profile"] = "PASS"
         catalog = client.get(f"{api}/workspaces/{wid}/audio-voices", headers=headers)
         assert catalog.status_code == 200
         voices = catalog.json()["voices"]
@@ -386,6 +421,11 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
             time.sleep(0.3)
         assert doc_ready and doc_ready["status"] == "ready", f"Doc did not become ready: {doc_ready}"
 
+        library = client.get(f"{api}/files", params={"q": ws_json["name"], "source_type": "pdf"}, headers=headers)
+        assert library.status_code == 200, library.text
+        assert len(library.json()) == 1 and library.json()[0]["id"] == did
+        assert library.json()[0]["workspace_name"] == ws_json["name"]
+        results["checks"]["cross_page_files"] = "PASS"
         page = client.get(f"{api}/workspaces/{wid}/documents/{did}/pages/1", headers=headers)
         assert page.status_code == 200, page.text
         page_json = page.json()

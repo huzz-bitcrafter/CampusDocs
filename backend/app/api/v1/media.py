@@ -10,7 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.api.v1.workspaces import media_artifact_to_out, require_owned_workspace
+from app.api.v1.workspaces import media_artifact_to_out
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user_id, get_current_user_id_stream
@@ -33,6 +33,7 @@ from app.services.embedding_service import EmbeddingService, get_embedding_servi
 from app.services.llm_service import GeminiClient
 from app.services.vector_service import VectorService, get_active_document_ids, get_vector_service
 from app.services.video_service import ExplainerVideoService, process_explainer_video_generation
+from app.services.workspace_tree import require_ai_enabled, require_owned_workspace, require_unlocked
 
 router = APIRouter(prefix="/workspaces/{wid}", tags=["media"])
 
@@ -55,6 +56,12 @@ def get_explainer_video_service(
         embedding_service=embedding_service,
         vector_service=vector_service,
     )
+
+
+def _require_generation(wid: uuid.UUID, user_id: uuid.UUID, db: Session) -> None:
+    workspace = require_owned_workspace(wid, user_id, db)
+    require_unlocked(workspace)
+    require_ai_enabled(workspace)
 
 
 def _require_workspace_media(
@@ -124,7 +131,7 @@ def create_workspace_audio_overview(
     service: WorkspaceAudioService = Depends(get_workspace_audio_service),
     tts_service: PiperTtsService = Depends(get_piper_tts_service),
 ) -> AudioOverviewPayloadOut:
-    require_owned_workspace(wid, user_id, db)
+    _require_generation(wid, user_id, db)
     voice = select_voice(settings, payload.voice_id)
     focus = payload.focus.strip()
 
@@ -185,7 +192,7 @@ def create_explainer_video(
     settings: Settings = Depends(get_settings),
     video_service: ExplainerVideoService = Depends(get_explainer_video_service),
 ) -> MediaArtifactOut:
-    require_owned_workspace(wid, user_id, db)
+    _require_generation(wid, user_id, db)
     get_active_document_ids(db, wid)
 
     cleaned_topic = payload.topic.strip()

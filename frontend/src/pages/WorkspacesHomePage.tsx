@@ -407,7 +407,7 @@ export function WorkspacesHomePage({
                   type="button"
                   onClick={() => {
                     setAppMenuOpen(false);
-                    onOpenWorkspace('ws_cn_cs302', 'notebook');
+                    onOpenWorkspace(workspaces.find(w => w.id === 'ws_cn_cs302')?.id ?? workspaces[0].id, 'notebook');
                   }}
                   className="w-full px-4 py-2.5 text-[13.5px] hover:bg-[var(--bg-tile)] flex items-center gap-3 text-left"
                 >
@@ -418,7 +418,7 @@ export function WorkspacesHomePage({
                   type="button"
                   onClick={() => {
                     setAppMenuOpen(false);
-                    onOpenWorkspace('ws_cn_cs302', 'workspace');
+                    onOpenWorkspace(workspaces.find(w => w.id === 'ws_cn_cs302')?.id ?? workspaces[0].id, 'workspace');
                   }}
                   className="w-full px-4 py-2.5 text-[13.5px] hover:bg-[var(--bg-tile)] flex items-center gap-3 text-left"
                 >

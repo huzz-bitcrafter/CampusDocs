@@ -27,6 +27,13 @@ class DocumentOut(BaseModel):
     indexed_at: datetime | None = None
 
 
+class FileOut(DocumentOut):
+    workspace_name: str
+    source_type: str
+    display_name: str | None
+    source_url: str | None
+
+
 class DocumentSelectionUpdate(BaseModel):
     is_selected: bool
 

@@ -18,6 +18,12 @@ import {
   type UploadResponse,
   type User,
   type Workspace,
+  type NewPage,
+  type Space,
+  type SpacePatch,
+  type ProfilePatch,
+  type LibraryFile,
+  type FileFilters,
 } from '../types/api';
 import {
   buildQueryCacheKey,
@@ -46,6 +52,57 @@ let messagesByConv: Record<string, Message[]> = structuredClone(INITIAL_MESSAGES
 let mediaArtifacts: MediaArtifact[] = structuredClone(INITIAL_MEDIA_ARTIFACTS);
 const queryCache = new Map<string, { answer: string; citations: Citation[]; insufficient: boolean }>();
 
+let spaces: Space[] = [];
+const uploads = new Map<string, File>();
+function requirePage(id: string) {
+  const page = workspaces.find(w => w.id === id);
+  if (!page || !currentUser) throw new CampusDocsApiError({ code: 'WORKSPACE_FORBIDDEN', message: 'Page not found.' }, 404);
+  return page;
+}
+
+function writable(id: string, ai = false) {
+  const page = requirePage(id);
+  if (page.is_locked) throw new CampusDocsApiError({ code: 'WORKSPACE_LOCKED', message: 'Unlock this page to edit it.' }, 423);
+  if (ai && page.ai_enabled === false) throw new CampusDocsApiError({ code: 'AI_DISABLED', message: 'AI is disabled on this page.' }, 403);
+}
+
+function validateLocation(space?: string | null, parent?: string | null) {
+  if (space && !spaces.some(s => s.id === space)) throw new Error('Space not found.');
+  if (parent && (requirePage(parent).space_id ?? null) !== (space ?? null)) throw new Error('Parent belongs to another space.');
+}
+
+function directoryKey() {
+  return 'campusdocs_mock_directory:' + currentUser?.email.toLowerCase();
+}
+function saveDirectory() {
+  if (!currentUser) return;
+  try {
+    localStorage.setItem(directoryKey(), JSON.stringify({ spaces, workspaces, user: currentUser }));
+  } catch { /* The demo works in memory if storage is unavailable. */ }
+}
+function restoreDirectory() {
+  uploads.clear();
+  queryCache.clear();
+  documents = structuredClone(INITIAL_DOCUMENTS);
+  documentPages = structuredClone(INITIAL_DOCUMENT_PAGES);
+  conversations = structuredClone(INITIAL_CONVERSATIONS);
+  messagesByConv = structuredClone(INITIAL_MESSAGES);
+  mediaArtifacts = structuredClone(INITIAL_MEDIA_ARTIFACTS);
+  try {
+    const saved = JSON.parse(localStorage.getItem(directoryKey()) || 'null');
+    if (saved?.user?.email === currentUser?.email && Array.isArray(saved.spaces) && Array.isArray(saved.workspaces)) {
+      spaces = saved.spaces;
+      workspaces = saved.workspaces;
+      currentUser = saved.user;
+      for (const w of workspaces) w.doc_count = documents.filter(d => d.workspace_id === w.id).length;
+      return;
+    }
+  } catch { /* Ignore damaged or disabled storage. */ }
+  spaces = [];
+  workspaces = INITIAL_WORKSPACES.map(w => ({ ...w, user_id: currentUser?.id ?? w.user_id }));
+}
+restoreDirectory();
+
 let simulate429Mode = false;
 
 let quotaState: QuotaSnapshot = {
@@ -64,7 +121,6 @@ let quotaState: QuotaSnapshot = {
 function syncWorkspaceDocCounts(onlyWorkspaceId?: string) {
   workspaces = workspaces.map((ws) => {
     if (onlyWorkspaceId && ws.id !== onlyWorkspaceId) return ws;
-    if (!onlyWorkspaceId) return ws;
     return {
       ...ws,
       doc_count: documents.filter((d) => d.workspace_id === ws.id).length,
@@ -181,20 +237,23 @@ export const mockAdapter = {
       semester: 'Semester 7 · B.Tech',
       created_at: new Date().toISOString(),
     };
+    restoreDirectory();
     return { user: currentUser, access_token: 'mock_jwt_campusdocs_demo' };
   },
 
   async login(email: string, _password: string): Promise<AuthResponse> {
     await delay(240);
-    if (!currentUser || email.toLowerCase() === DEMO_USER.email.toLowerCase()) {
+    if (email.toLowerCase() === DEMO_USER.email.toLowerCase()) {
       currentUser = { ...DEMO_USER };
     } else {
       currentUser = {
         ...DEMO_USER,
+        id: 'mock_' + email.trim().toLowerCase(),
         email: email.trim(),
         full_name: email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
       };
     }
+    restoreDirectory();
     return { user: currentUser, access_token: 'mock_jwt_campusdocs_demo' };
   },
 
@@ -214,17 +273,118 @@ export const mockAdapter = {
     return { ...currentUser };
   },
 
+  async updateProfile(patch: ProfilePatch): Promise<User> {
+    if (!currentUser) throw new Error('Sign in first.');
+    currentUser = { ...currentUser, ...patch };
+    saveDirectory();
+    return { ...currentUser };
+  },
+
+  async getSpaces(): Promise<Space[]> {
+    return spaces.map(s => ({ ...s })).sort((a, b) => a.sort_order - b.sort_order);
+  },
+
+  async getSpace(id: string): Promise<Space> {
+    const space = spaces.find(s => s.id === id);
+    if (!space) throw new Error('Space not found.');
+    return { ...space };
+  },
+
+  async createSpace(patch: SpacePatch & { name: string }): Promise<Space> {
+    const now = new Date().toISOString();
+    const space: Space = {
+      id: crypto.randomUUID(), user_id: currentUser?.id ?? DEMO_USER.id, description: '', icon: null,
+      is_open: true, is_default: false, sort_order: spaces.length, home_workspace_id: null,
+      created_at: now, updated_at: now, ...patch,
+    };
+    if (space.is_default) spaces.forEach(s => { s.is_default = false; });
+    spaces.push(space);
+    saveDirectory();
+    return { ...space };
+  },
+
+  async updateSpace(id: string, patch: SpacePatch): Promise<Space> {
+    const current = await this.getSpace(id);
+    if (patch.home_workspace_id && requirePage(patch.home_workspace_id).space_id !== id) throw new Error('Choose a page in this space.');
+    const updated = { ...current, ...patch, updated_at: new Date().toISOString() };
+    spaces = spaces.map(s => s.id === id ? updated : patch.is_default ? { ...s, is_default: false } : s);
+    saveDirectory();
+    return updated;
+  },
+
+  async deleteSpace(id: string): Promise<void> {
+    await this.getSpace(id);
+    spaces = spaces.filter(s => s.id !== id);
+    workspaces = workspaces.map(w => w.space_id === id ? { ...w, space_id: null, visibility: 'private' } : w);
+    saveDirectory();
+  },
+
+  async touchWorkspace(id: string): Promise<Workspace> {
+    const page = workspaces.find(w => w.id === id);
+    if (!page) throw new Error('Page not found.');
+    page.last_opened_at = new Date().toISOString();
+    saveDirectory();
+    return { ...page };
+  },
+
+  async duplicateWorkspace(id: string): Promise<Workspace> {
+    const { name, subject_code, space_id, parent_id, description, page_type, due_at, properties_json,
+      icon, cover_variant, use_custom_summary, custom_summary, ai_enabled } = requirePage(id);
+    const copy = await this.createWorkspace({ name: name.slice(0, 153) + ' (copy)', subject_code,
+      space_id, parent_id, description, page_type, due_at, properties_json: structuredClone(properties_json) });
+    return this.updateWorkspace(copy.id, { icon, cover_variant, use_custom_summary, custom_summary, ai_enabled });
+  },
+
+  async downloadDocument(workspaceId: string, documentId: string): Promise<Blob> {
+    requirePage(workspaceId);
+    const file = uploads.get(documentId);
+    if (file && documents.some(d => d.workspace_id === workspaceId && d.id === documentId)) return file;
+    throw new Error('The original file is unavailable for this demo source.');
+  },
+
+  async exportMarkdown(id: string): Promise<Blob> {
+    const page = workspaces.find(w => w.id === id);
+    if (!page) throw new Error('Page not found.');
+    const text = conversations.filter(c => c.workspace_id === id)
+      .flatMap(c => (messagesByConv[c.id] ?? []).map(m => m.content));
+    return new Blob([['# ' + page.name, page.description, ...text].join('\n\n')], { type: 'text/markdown' });
+  },
+
+  async getFiles(filters: FileFilters): Promise<LibraryFile[]> {
+    const result: LibraryFile[] = [];
+    for (const doc of documents) {
+      const workspace = workspaces.find(w => w.id === doc.workspace_id);
+      if (!workspace) continue;
+      if (filters.source_type && filters.source_type !== 'all' && filters.source_type !== 'pdf') continue;
+      const day = doc.created_at.slice(0, 10);
+      if ((filters.from_date && day < filters.from_date) || (filters.to_date && day > filters.to_date)) continue;
+      const status = ['pending', 'extracting', 'indexing'].includes(doc.status) ? 'processing'
+        : doc.status === 'low_quality_warning' ? 'ready' : doc.status;
+      if (filters.status && filters.status !== 'all' && filters.status !== status) continue;
+      if (filters.q && !(doc.original_filename + ' ' + workspace.name).toLowerCase().includes(filters.q.toLowerCase())) continue;
+      result.push({ ...doc, workspace_name: workspace.name, display_name: null, source_type: 'pdf', source_url: null });
+    }
+    return result;
+  },
+
   async getWorkspaces(): Promise<Workspace[]> {
     await delay(100);
+    if (!workspaces.length) await this.createWorkspace({ name: 'General Coursework', subject_code: 'STUDY101' });
     return workspaces.map((w) => ({ ...w }));
   },
 
-  async createWorkspace(payload: { name: string; subject_code: string; description?: string }): Promise<Workspace> {
+  async createWorkspace(payload: NewPage): Promise<Workspace> {
     await delay(180);
     const now = new Date().toISOString();
+    validateLocation(payload.space_id, payload.parent_id);
+    const siblings = workspaces.filter(w => (w.parent_id ?? null) === (payload.parent_id ?? null)
+      && (w.space_id ?? null) === (payload.space_id ?? null));
     const icons: Workspace['icon'][] = ['scroll', 'satellite', 'rocket', 'matrix', 'clapper', 'circuit', 'waveform', 'sigma'];
     const ws: Workspace = {
-      id: `ws_${Date.now()}`,
+      ...payload,
+      is_starred: false, is_locked: false, ai_enabled: true,
+      sort_order: payload.sort_order ?? siblings.length, visibility: payload.space_id ? 'space' : 'private',
+      id: crypto.randomUUID(),
       user_id: currentUser?.id ?? DEMO_USER.id,
       name: payload.name.trim(),
       subject_code: payload.subject_code.trim().toUpperCase() || 'SUB101',
@@ -237,34 +397,55 @@ export const mockAdapter = {
       updated_at: now,
     };
     workspaces = [ws, ...workspaces];
+    saveDirectory();
     return { ...ws };
   },
 
   async updateWorkspace(
     workspaceId: string,
-    payload: {
-      name?: string;
-      subject_code?: string;
-      description?: string;
-      cover_image_url?: string | null;
-      use_custom_summary?: boolean;
-      custom_summary?: string | null;
-    }
+    payload: Partial<Workspace>
   ): Promise<Workspace> {
     await delay(140);
     const idx = workspaces.findIndex((w) => w.id === workspaceId);
     if (idx === -1) {
       throw new CampusDocsApiError({ code: 'WORKSPACE_FORBIDDEN', message: 'Workspace not found.' }, 404);
     }
+    const previous = workspaces[idx];
+    if (Object.keys(payload).some(key => !['is_locked', 'is_starred'].includes(key))) writable(workspaceId);
+    const moving = 'space_id' in payload || 'parent_id' in payload || 'sort_order' in payload;
+    const descendants = new Set([workspaceId]);
+    if (moving) {
+      const next = { ...previous, ...payload };
+      validateLocation(next.space_id, next.parent_id);
+      for (const id of descendants) {
+        for (const page of workspaces) if (page.parent_id === id) descendants.add(page.id);
+      }
+      if (payload.parent_id && descendants.has(payload.parent_id)) throw new Error('Cannot nest a page under itself.');
+    }
     workspaces[idx] = {
       ...workspaces[idx],
       ...payload,
       updated_at: new Date().toISOString(),
     };
+    if (moving) {
+      const page = workspaces[idx];
+      for (const item of workspaces) {
+        if (descendants.has(item.id)) {
+          item.space_id = page.space_id;
+          item.visibility = page.space_id ? 'space' : 'private';
+        }
+      }
+      const siblings = workspaces.filter(w => w.id !== page.id && (w.space_id ?? null) === (page.space_id ?? null)
+        && (w.parent_id ?? null) === (page.parent_id ?? null)).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+      siblings.splice(payload.sort_order ?? siblings.length, 0, page);
+      siblings.forEach((p, i) => { p.sort_order = i; });
+    }
+    saveDirectory();
     return { ...workspaces[idx] };
   },
 
   async uploadWorkspaceCover(workspaceId: string, file: File): Promise<{ cover_image_url: string }> {
+    writable(workspaceId);
     await delay(160);
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -284,8 +465,11 @@ export const mockAdapter = {
   },
 
   async deleteWorkspace(workspaceId: string): Promise<void> {
+    writable(workspaceId);
     await delay(160);
-    workspaces = workspaces.filter((w) => w.id !== workspaceId);
+    workspaces = workspaces.filter(w => w.id !== workspaceId).map(w => w.parent_id === workspaceId ? { ...w, parent_id: null } : w);
+    spaces = spaces.map(s => s.home_workspace_id === workspaceId ? { ...s, home_workspace_id: null } : s);
+    saveDirectory();
     documents = documents.filter((d) => d.workspace_id !== workspaceId);
     conversations = conversations.filter((c) => c.workspace_id !== workspaceId);
     mediaArtifacts = mediaArtifacts.filter((m) => m.workspace_id !== workspaceId);
@@ -303,6 +487,7 @@ export const mockAdapter = {
     files: File[],
     simulatedFailureCode?: DocumentErrorCode | null
   ): Promise<UploadResponse> {
+    writable(workspaceId);
     await delay(240);
     const wsDocs = documents.filter((d) => d.workspace_id === workspaceId);
     let count = wsDocs.length;
@@ -371,6 +556,7 @@ export const mockAdapter = {
         created_at: new Date().toISOString(),
         indexed_at: null,
       };
+      uploads.set(docId, file);
       documents = [newDoc, ...documents];
       documentPages[docId] = Array.from({ length: Math.min(4, estimatedPages) }, (_, i) =>
         makeFallbackPage(newDoc, i + 1)
@@ -413,6 +599,7 @@ export const mockAdapter = {
     documentId: string,
     is_selected: boolean
   ): Promise<DocumentItem> {
+    writable(workspaceId);
     await delay(60);
     const idx = documents.findIndex((d) => d.id === documentId && d.workspace_id === workspaceId);
     if (idx === -1) {
@@ -423,6 +610,7 @@ export const mockAdapter = {
   },
 
   async bulkSelectDocuments(workspaceId: string, is_selected: boolean): Promise<DocumentItem[]> {
+    writable(workspaceId);
     await delay(80);
     documents = documents.map((d) =>
       d.workspace_id === workspaceId && (d.status === 'ready' || d.status === 'low_quality_warning')
@@ -449,8 +637,10 @@ export const mockAdapter = {
   },
 
   async deleteDocument(workspaceId: string, documentId: string): Promise<void> {
+    writable(workspaceId);
     await delay(160);
     documents = documents.filter((d) => !(d.id === documentId && d.workspace_id === workspaceId));
+    uploads.delete(documentId);
     delete documentPages[documentId];
     syncWorkspaceDocCounts();
   },
@@ -464,6 +654,7 @@ export const mockAdapter = {
   },
 
   async createConversation(workspaceId: string, title?: string): Promise<Conversation> {
+    writable(workspaceId);
     await delay(100);
     const now = new Date().toISOString();
     const conv: Conversation = {
@@ -479,6 +670,7 @@ export const mockAdapter = {
   },
 
   async deleteConversation(workspaceId: string, conversationId: string): Promise<void> {
+    writable(workspaceId);
     await delay(100);
     conversations = conversations.filter(
       (c) => !(c.id === conversationId && c.workspace_id === workspaceId)
@@ -498,6 +690,7 @@ export const mockAdapter = {
     conversationId: string,
     payload: QueryRequest
   ): Promise<QueryResponse> {
+    writable(workspaceId, true);
     const wsDocs = documents.filter((d) => d.workspace_id === workspaceId);
     const activeCount = countActiveSelectedSources(wsDocs);
 
@@ -669,6 +862,7 @@ export const mockAdapter = {
   },
 
   async generateWorkspaceOverview(workspaceId: string, focus: string): Promise<AudioOverviewPayload> {
+    writable(workspaceId, true);
     const sources = documents.filter(d => d.workspace_id === workspaceId && d.is_selected &&
       (d.status === 'ready' || d.status === 'low_quality_warning'));
     if (!sources.length) throw new Error('Select at least one indexed PDF.');
@@ -688,6 +882,7 @@ export const mockAdapter = {
     workspaceId: string,
     messageId: string
   ): Promise<AudioOverviewPayload> {
+    writable(workspaceId, true);
     await delay(360);
     let targetMsg: Message | undefined;
     for (const convId of Object.keys(messagesByConv)) {
@@ -742,6 +937,7 @@ export const mockAdapter = {
     topic: string,
     messageId?: string | null
   ): Promise<MediaArtifact> {
+    writable(workspaceId, true);
     await delay(200);
     const wsDocs = documents.filter(
       (d) =>

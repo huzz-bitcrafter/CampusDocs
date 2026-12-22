@@ -1,6 +1,12 @@
 # CampusDocs implementation log
 
-Updated 2026-12-22. [PR #41](https://github.com/huzz-bitcrafter/CampusDocs/pull/41) merged at `e5ce1ab`. The [workspace gap review](docs/specs/workspace-gap-review.md) and [C-01 verification](docs/poc/workspace-foundation.md) cover the next milestone. The configured PostgreSQL database is at `8ab394f27c61` with nine application tables. The phase summaries below describe earlier checkpoints.
+Updated 2026-12-22. [PR #41](https://github.com/huzz-bitcrafter/CampusDocs/pull/41) merged at `e5ce1ab`. The [workspace gap review](docs/specs/workspace-gap-review.md) and [C-01 verification](docs/poc/workspace-foundation.md) cover [PR #42](https://github.com/huzz-bitcrafter/CampusDocs/pull/42), squash-merged at `4b1836a`. The configured PostgreSQL database is at `8ab394f27c61` with nine application tables. The phase summaries below describe earlier checkpoints.
+
+| Milestone | Delivery | Evidence |
+| --- | --- | --- |
+| C-01 | Workspace data model, additive migration, PR #42 | [Foundation](docs/poc/workspace-foundation.md) |
+| C-02 | Owner-scoped Spaces, Private, page actions, Files, persistent layouts and authenticated deep links | [Workspace shell](docs/poc/workspace-shell.md) |
+
 
 ---
 
