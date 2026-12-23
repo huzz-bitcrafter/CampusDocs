@@ -391,6 +391,68 @@ class FlashcardReview(Base):
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True, nullable=False)
 
 
+class Quiz(Base):
+    __tablename__ = "quizzes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(16), nullable=False, default="medium", server_default="medium")
+    question_type: Mapped[str] = mapped_column(String(16), nullable=False, default="mcq", server_default="mcq")
+    time_limit_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    question_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="ready", server_default="ready")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class QuizQuestion(Base):
+    __tablename__ = "quiz_questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    quiz_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("quizzes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    qtype: Mapped[str] = mapped_column(String(16), nullable=False, default="mcq", server_default="mcq")
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    options_json: Mapped[list[str]] = mapped_column(JsonDictType, nullable=False, default=list, server_default="[]")
+    correct_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    hint: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    explanation: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list, server_default="[]")
+
+
+class QuizAttempt(Base):
+    __tablename__ = "quiz_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    quiz_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("quizzes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    answers_json: Mapped[dict[str, Any]] = mapped_column(JsonDictType, nullable=False, default=dict, server_default="{}")
+    score_correct: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    score_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    score_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    missed_question_ids_json: Mapped[list[str]] = mapped_column(JsonDictType, nullable=False, default=list, server_default="[]")
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class ApiUsageLog(Base):
     __tablename__ = "api_usage_logs"
 
