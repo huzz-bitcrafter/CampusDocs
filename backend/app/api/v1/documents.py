@@ -7,26 +7,32 @@ from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user_id, get_current_user_id_stream
-from app.db.models import Document, DocumentPage
+from app.db.models import Document, DocumentPage, SourceSegment
 from app.db.session import get_db
 from app.schemas.document import (
     DocumentOut,
     DocumentPageOut,
     DocumentParagraphOut,
     DocumentSelectionUpdate,
+    PageRange,
+    SegmentKind,
+    SourceSegmentOut,
+    SourceSegmentUpdate,
+    TimeRange,
     UploadRejectionOut,
     UploadResponseOut,
 )
+from app.services import source_segments
 from app.services.ingestion_service import process_document_ingestion
 from app.services.storage_service import StorageService
-from app.services.vector_service import VectorService, get_vector_service
-from app.services.workspace_tree import require_owned_workspace, require_unlocked
+from app.services.vector_service import ACTIVE_DOCUMENT_STATUSES, VectorService, get_vector_service
+from app.services.workspace_tree import lock_owner, require_ai_enabled, require_owned_workspace, require_unlocked
 
 router = APIRouter(prefix="/workspaces/{wid}/documents", tags=["documents"])
 
@@ -38,11 +44,16 @@ def _require_workspace_document(
     db: Session,
     *,
     writing: bool = False,
+    ai: bool = False,
 ) -> Document:
+    if writing:
+        lock_owner(db, user_id)
     ws = require_owned_workspace(wid, user_id, db)
     if writing:
         require_unlocked(ws)
-    doc = db.get(Document, did)
+    if ai:
+        require_ai_enabled(ws)
+    doc = db.get(Document, did, populate_existing=True)
     if doc is None or doc.workspace_id != wid:
         raise AppError(
             code="WORKSPACE_FORBIDDEN",
@@ -64,8 +75,11 @@ def list_documents(
     stmt = select(Document).where(Document.workspace_id == wid)
     if doc_status:
         stmt = stmt.where(Document.status == doc_status)
-    if q:
-        stmt = stmt.where(Document.original_filename.ilike(f"%{q.strip()}%"))
+    if q and (term := q.strip()):
+        stmt = stmt.where(or_(
+            Document.original_filename.icontains(term, autoescape=True),
+            Document.display_name.icontains(term, autoescape=True),
+        ))
     docs = db.scalars(stmt.order_by(Document.created_at.desc())).all()
     return [DocumentOut.model_validate(d) for d in docs]
 
@@ -156,18 +170,94 @@ def toggle_document_selection(
     db: Session = Depends(get_db),
 ) -> DocumentOut:
     doc = _require_workspace_document(wid, did, user_id, db, writing=True)
-    if doc.status not in ("ready", "low_quality_warning"):
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise AppError("VALIDATION_ERROR", "Specify a document property to change.", 422)
+    if "is_selected" in updates and doc.status not in ACTIVE_DOCUMENT_STATUSES:
         raise AppError(
             code="DOCUMENT_NOT_READY",
             message="Only ready or low-quality-warning documents can be selected as active sources.",
             status_code=400,
             details={"status": doc.status},
         )
-    doc.is_selected = payload.is_selected
-    db.add(doc)
+    scope = payload.scope_range_json
+    if isinstance(scope, PageRange):
+        if doc.source_type == "youtube" or not scope.page_start <= scope.page_end <= doc.page_count:
+            raise AppError("INVALID_SOURCE_RANGE", "Choose a valid range of pages in this document.", 422)
+    elif isinstance(scope, TimeRange):
+        if doc.source_type != "youtube" or not scope.start_sec < scope.end_sec <= (doc.duration_seconds or 0):
+            raise AppError("INVALID_SOURCE_RANGE", "Choose a valid time window in this video.", 422)
+    for field, value in updates.items():
+        setattr(doc, field, value)
     db.commit()
     db.refresh(doc)
     return DocumentOut.model_validate(doc)
+
+
+@router.post("/{did}/reprocess", response_model=DocumentOut, status_code=status.HTTP_202_ACCEPTED)
+def reprocess_document(
+    wid: uuid.UUID,
+    did: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    vector_service: VectorService = Depends(get_vector_service),
+) -> DocumentOut:
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True)
+    selected = source_segments.prepare_reindex(db, doc, settings, vector_service)
+    background_tasks.add_task(process_document_ingestion, did, settings, selected)
+    return DocumentOut.model_validate(doc)
+
+
+@router.get("/{did}/segments", response_model=list[SourceSegmentOut])
+def get_segments(
+    wid: uuid.UUID,
+    did: uuid.UUID,
+    kind: SegmentKind | None = None,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> list[SourceSegment]:
+    doc = _require_workspace_document(wid, did, user_id, db)
+    return source_segments.list_segments(db, doc, kind)
+
+
+@router.patch("/{did}/segments", response_model=list[SourceSegmentOut])
+def edit_transcript(
+    wid: uuid.UUID,
+    did: uuid.UUID,
+    payload: SourceSegmentUpdate,
+    background_tasks: BackgroundTasks,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    vector_service: VectorService = Depends(get_vector_service),
+) -> list[SourceSegment]:
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True)
+    selected = source_segments.prepare_reindex(db, doc, settings, vector_service, edit=payload)
+    background_tasks.add_task(process_document_ingestion, did, settings, selected)
+    return source_segments.list_segments(db, doc)
+
+
+@router.post("/{did}/chapters/generate", response_model=list[SourceSegmentOut])
+def generate_chapters(
+    wid: uuid.UUID,
+    did: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> list[SourceSegment]:
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True, ai=True)
+    if doc.status not in ACTIVE_DOCUMENT_STATUSES:
+        raise AppError("DOCUMENT_NOT_READY", "Finish indexing this video before generating chapters.", 409)
+    signature = doc.sha256_hash, doc.scope_range_json
+    chapters = source_segments.generate_chapters(db, doc, user_id, settings)
+    # Generation released our transaction. Recheck permissions and source content.
+    doc = _require_workspace_document(wid, did, user_id, db, writing=True, ai=True)
+    if doc.status not in ACTIVE_DOCUMENT_STATUSES or (doc.sha256_hash, doc.scope_range_json) != signature:
+        raise AppError("SOURCE_CHANGED", "The transcript or time window changed. Generate chapters again.", 409)
+    source_segments.replace_chapters(db, doc, chapters)
+    return source_segments.list_segments(db, doc)
 
 
 @router.get("/{did}/file")

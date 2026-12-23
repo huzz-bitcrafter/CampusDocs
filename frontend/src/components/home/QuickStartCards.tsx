@@ -102,7 +102,7 @@ export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCrea
             void create('link');
           }}>
             <h2 className="font-semibold text-base">Paste a link</h2>
-            <p className="text-[var(--text-secondary)]">This saves the address in a new page’s properties. Importing content for chat is coming later.</p>
+            <p className="text-[var(--text-secondary)]">Create a page, then review the address or add a transcript before importing.</p>
             <label className="block font-medium">Website or YouTube video URL
               <input type="text" inputMode="url" data-initial-focus autoComplete="off" value={link}
                 placeholder="https://" maxLength={2048} disabled={pending !== null}
@@ -116,7 +116,7 @@ export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCrea
               <button type="button" disabled={pending !== null} onClick={dismiss}
                 className="px-4 py-2 rounded-lg border border-[var(--border-strong)]">Cancel</button>
               <button type="submit" disabled={pending !== null} className="px-4 py-2 rounded-lg text-white font-semibold bg-[var(--accent-primary)]">
-                {pending ? 'Creating page…' : 'Save link'}
+                {pending ? 'Creating page…' : 'Continue'}
               </button>
             </div>
           </form>

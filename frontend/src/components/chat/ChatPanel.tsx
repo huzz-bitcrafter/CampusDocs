@@ -1,3 +1,4 @@
+import { citationLocation } from '../../utils/ragLogic';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -304,7 +305,7 @@ export function ChatPanel({
                                 {cit.file_name}
                               </span>
                               <span className="font-mono-code text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
-                                · p. {cit.page_number}
+                                · {citationLocation(cit)}
                               </span>
                             </button>
                           ))}

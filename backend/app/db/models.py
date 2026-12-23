@@ -9,7 +9,9 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -159,6 +161,32 @@ class Document(Base):
     pages: Mapped[list[DocumentPage]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    segments: Mapped[list[SourceSegment]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+
+
+class SourceSegment(Base):
+    __tablename__ = "source_segments"
+    __table_args__ = (
+        UniqueConstraint("document_id", "segment_kind", "sort_order", name="uq_source_segment_order"),
+        CheckConstraint("segment_kind IN ('transcript', 'chapter')", name="ck_source_segment_kind"),
+        CheckConstraint("start_sec >= 0 AND end_sec > start_sec", name="ck_source_segment_time"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    segment_kind: Mapped[str] = mapped_column(String(16))
+    start_sec: Mapped[float] = mapped_column(Float)
+    end_sec: Mapped[float] = mapped_column(Float)
+    title: Mapped[str | None] = mapped_column(String(255))
+    text: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    document: Mapped[Document] = relationship(back_populates="segments")
 
 
 class DocumentPage(Base):

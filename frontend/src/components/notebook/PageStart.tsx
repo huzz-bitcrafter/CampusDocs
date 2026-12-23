@@ -25,11 +25,11 @@ export function PageStart({ page, hasSources, onUpload, onEdit }: Props) {
     <aside className="flex flex-wrap mx-3 mb-2 gap-2 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-island)] text-[13px] px-3 py-2">
       {link ? <span className="flex-1 min-w-36 break-words">
         <a href={link.url} target="_blank" rel="noopener noreferrer" className="underline">{link.host}</a>
-        {' '}· Link saved. Chat uses indexed sources only.
+        {' '}· Import this link to use it in chat.
       </span> : <p className="flex-1 min-w-36 break-words line-clamp-2">{message}</p>}
       {!page.is_locked && page.page_type === 'notes' &&
         <button type="button" onClick={onEdit} className="underline">Edit description</button>}
-      {!page.is_locked && !hasSources &&
+      {!page.is_locked && (!hasSources || link) &&
         <button type="button" onClick={onUpload} className="rounded-lg bg-blue-700 px-3 py-1.5 text-white">Add a source</button>}
     </aside>
   );

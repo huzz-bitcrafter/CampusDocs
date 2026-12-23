@@ -24,6 +24,9 @@ class ConversationOut(BaseModel):
 
 
 class CitationOut(BaseModel):
+    source_type: str | None = None
+    start_sec: float | None = None
+    end_sec: float | None = None
     index: int
     document_id: str
     file_name: str

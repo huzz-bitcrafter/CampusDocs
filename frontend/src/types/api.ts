@@ -109,7 +109,35 @@ export type DocumentErrorCode =
   | 'FILE_TOO_LARGE'
   | 'WORKSPACE_LIMIT_REACHED';
 
+export interface SourceRange {
+  page_start?: number;
+  page_end?: number;
+  start_sec?: number;
+  end_sec?: number;
+}
+
+export interface SourceSegment {
+  id: string;
+  workspace_id: string;
+  document_id: string;
+  segment_kind: 'transcript' | 'chapter';
+  start_sec: number;
+  end_sec: number;
+  title: string | null;
+  text: string;
+  summary: string | null;
+  sort_order: number;
+}
+
+export interface SourcePatch {
+  display_name?: string | null;
+  scope_range_json?: SourceRange | null;
+}
+
 export interface DocumentItem {
+  external_id?: string | null;
+  duration_seconds?: number | null;
+  scope_range_json?: SourceRange | null;
   source_type?: string;
   display_name?: string | null;
   source_url?: string | null;
@@ -159,6 +187,9 @@ export interface Conversation {
 }
 
 export interface Citation {
+  source_type?: string | null;
+  start_sec?: number | null;
+  end_sec?: number | null;
   index: number;
   document_id: string;
   file_name: string;
@@ -305,6 +336,10 @@ export interface AppErrorDetail {
     | 'WORKSPACE_LOCKED'
     | 'AI_DISABLED'
     | 'VALIDATION_ERROR'
+    | 'TRANSCRIPT_UNAVAILABLE'
+    | 'INVALID_URL'
+    | 'SOURCE_UNREACHABLE'
+    | 'CONTENT_TOO_SHORT'
     | 'NETWORK_ERROR';
   message: string;
   details?: Record<string, unknown>;

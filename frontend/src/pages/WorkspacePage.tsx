@@ -53,6 +53,7 @@ interface WorkspacePageProps {
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
   onOpenDocumentsView: () => void;
+  onRefresh: () => Promise<void>;
   onOpenUpload: () => void;
   onToggleStudio: () => void;
   studioOpen: boolean;
@@ -97,6 +98,7 @@ export function WorkspacePage({
   rateLimitBanner,
   onDismissRateLimit,
   onOpenDocumentsView,
+  onRefresh,
   onOpenUpload,
   onToggleStudio,
   studioOpen,
@@ -161,6 +163,9 @@ export function WorkspacePage({
   );
   const pdf = (
     <PdfViewerPane
+      onRefresh={onRefresh}
+      locked={activeWorkspace.is_locked}
+      aiEnabled={activeWorkspace.ai_enabled}
       workspaceId={activeWorkspace.id}
       document={activeDocument}
       pageNumber={activePageNumber}
