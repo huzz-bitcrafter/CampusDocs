@@ -263,6 +263,22 @@
   display: none;
 }
 
+/* C-15 Phase 5: subtle transform/opacity-only motion (honors prefers-reduced-motion below) */
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.panel-enter {
+  animation: panelEnter 160ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -270,6 +286,7 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .panel-enter,
   .pdf-citation-highlight,
   .voice-listening-ring,
   .eq-bar-1,

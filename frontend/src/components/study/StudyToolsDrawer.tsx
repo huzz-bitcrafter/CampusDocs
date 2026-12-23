@@ -338,7 +338,7 @@ export function StudyToolsDrawer({ workspaceId, open, onClose, onNotify }: Study
   return (
     <aside
       aria-label="Study tools panel"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-[420px] flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-island)] text-[var(--text-primary)]"
+      className="panel-enter fixed inset-y-0 right-0 z-40 w-full max-w-[420px] flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-island)] text-[var(--text-primary)]"
       style={{ boxShadow: 'var(--shadow-popover)' }}
     >
       {/* Header */}
