@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { PanelFocusControls, PanelTabs, useWorkspaceLayout, WorkspacePanels } from '../components/layout/WorkspacePanels';
+import { StudyToolsDrawer } from '../components/study/StudyToolsDrawer';
 import type {
   Citation,
   Conversation,
@@ -108,6 +111,7 @@ export function WorkspacePage({
   const { ref, layout, update, compact } = useWorkspaceLayout(
     'workspace', activeWorkspace.user_id, activeWorkspace.id
   );
+  const [toolsOpen, setToolsOpen] = useState(false);
   const { focus, mobileTab } = layout;
   const showSources = !compact && !layout.sourcesCollapsed && focus === 'split';
   const viewerLabel = sourceFormat(activeDocument);
@@ -245,6 +249,15 @@ export function WorkspacePage({
         ) : (
           <>
             <div className="flex items-center justify-end gap-2 px-3 py-1 border-b border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setToolsOpen(true)}
+                aria-label="Open study tools"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tile)] text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-primary)]"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Study Tools
+              </button>
               <PanelFocusControls viewerLabel={viewerLabel} focus={focus} onFocus={(next) => update({ focus: next })} />
             </div>
             <WorkspacePanels
@@ -257,6 +270,12 @@ export function WorkspacePage({
           </>
         )}
       </div>
+      <StudyToolsDrawer
+        workspaceId={activeWorkspace.id}
+        open={toolsOpen}
+        onClose={() => setToolsOpen(false)}
+        onNotify={(msg) => onCopySuccess(msg)}
+      />
     </div>
   );
 }
