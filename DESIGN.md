@@ -42,6 +42,6 @@
 ## 3. C-15 Phased Upgrade Checklist
 - [x] **Phase 1 — Audit & Unslop First:** Contrast audit (`--text-muted` light, `--citation-text` dark) + `prefers-reduced-motion` safety base.
 - [x] **Phase 2 — Foundation & Style Direction:** `DESIGN.md` token contract locked.
-- [ ] **Phase 3 — Static UI Components:** Wire C-06–C-14 views with static tokens (zero premature motion wrappers).
-- [ ] **Phase 4 — Icons & UX Polish:** `simple-icons` brand marks, accessible empty states, micro-copy.
-- [ ] **Phase 5 (Last) — Deferred Animation & Motion:** Tasteful `transform`/`opacity`-only motion with `prefers-reduced-motion` guard.
+- [x] **Phase 3 — Static UI Components:** `StudyToolsDrawer` wired to C-06–C-10 live APIs with static tokens (zero premature motion wrappers).
+- [x] **Phase 4 — Icons & UX Polish:** Accessible `role="tablist"`, `aria-selected`, `focus-visible` outlines, consistent Lucide icons & crisp micro-copy.
+- [x] **Phase 5 (Last) — Deferred Animation & Motion:** Tasteful 160ms `transform`/`opacity` `.panel-enter` motion guarded by `prefers-reduced-motion`.
