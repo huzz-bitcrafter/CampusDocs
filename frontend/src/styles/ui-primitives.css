@@ -1,0 +1,26 @@
+/* Static controls shared by the dedicated study views. */
+:root {
+  --space-page: clamp(1rem, 3vw, 2.5rem);
+  --space-section: 1.5rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+  --control-height: 2.5rem;
+  --content-width: 78rem;
+}
+
+.ui-page { flex: 1; min-width: 0; height: 100%; overflow: auto; padding: var(--space-page); background: var(--bg-obsidian-canvas); color: var(--text-primary); }
+.ui-page > * { max-width: var(--content-width); margin-inline: auto; }
+.ui-page h1 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; }
+.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-block: 1rem; }
+.ui-card { background: var(--bg-island); border: 1px solid var(--border-subtle); border-radius: var(--radius-panel); padding: 1.25rem; }
+.ui-button { display: inline-flex; justify-content: center; align-items: center; gap: 0.5rem; min-height: var(--control-height); padding: 0.5rem 0.875rem; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--bg-island); color: var(--text-primary); font-size: 0.875rem; font-weight: 500; }
+.ui-button:hover { background: var(--bg-tile); }
+.ui-button[aria-pressed="true"], .ui-button[data-primary="true"] { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; }
+.ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-field { min-width: 0; width: 100%; min-height: var(--control-height); border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: 0.625rem 0.75rem; background: var(--bg-canvas); color: var(--text-primary); font-size: 0.875rem; }
+.ui-field::placeholder { color: var(--text-muted); }
+.ui-empty { padding: 2rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.6; }
+.ui-page :is(button, input, textarea, select, a):focus-visible, .ui-button:focus-visible, .ui-field:focus-visible { outline: 2px solid var(--accent-sky); outline-offset: 3px; }
+.ui-dialog { padding: 1.5rem; display: grid; gap: 1rem; }
+.ui-error { padding: 0.75rem 1rem; color: var(--status-error); border: 1px solid currentColor; border-radius: var(--radius-control); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .ui-card { padding: 1rem; } .ui-toolbar > .ui-field { flex-basis: 100%; } }

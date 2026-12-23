@@ -1,5 +1,9 @@
 # Deep UI improvement pass
 
+## Phase 2
+
+Added static shared page, panel, field, action, empty and error primitives with named geometry tokens. Preserved the locked neutral palettes and typography. No third-party runtime dependency or new motion was introduced. Phase 1 screenshots provide both palette comparisons. Frontend gates are rerun for this milestone.
+
 Starting baseline is 5f72579, after PRs #45–#53. Existing backend and owner-local changes are preserved.
 
 ## Phase 1
