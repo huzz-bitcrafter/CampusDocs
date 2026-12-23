@@ -26,7 +26,7 @@
 
   --text-primary: #181A20;
   --text-secondary: #44474E;
-  --text-muted: #6E737D;
+  --text-muted: #5F6570;
   --text-emphasis: #0F1117;
 
   --border-subtle: #E1E5EE;
@@ -103,7 +103,7 @@
   --user-bubble-bg: #2563EB;
   --user-bubble-text: #FFFFFF;
   --citation-bg: #283548;
-  --citation-text: #8AB4F8;
+  --citation-text: #93C5FD;
   --citation-hover: #33445C;
   --pdf-highlight: rgba(245, 158, 11, 0.34);
 
@@ -264,6 +264,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .pdf-citation-highlight,
   .voice-listening-ring,
   .eq-bar-1,
