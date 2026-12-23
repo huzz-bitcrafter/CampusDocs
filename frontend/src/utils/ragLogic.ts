@@ -73,7 +73,9 @@ export interface FileValidationResult {
 
 type UploadCandidate = { name: string; size: number; type?: string };
 
-export function sourceFormat(document: Pick<DocumentItem, 'source_type'> | null): 'PDF' | 'TXT' | 'MD' {
+export function sourceFormat(document: Pick<DocumentItem, 'source_type'> | null): 'PDF' | 'TXT' | 'MD' | 'Web' | 'YouTube' {
+  if (document?.source_type === 'web') return 'Web';
+  if (document?.source_type === 'youtube') return 'YouTube';
   if (document?.source_type === 'text') return 'TXT';
   if (document?.source_type === 'markdown') return 'MD';
   return 'PDF';
@@ -260,4 +262,10 @@ export function splitBoldMarkdownRuns(text: string): MarkdownTextRun[] {
     }
     return { bold: false, text: part };
   });
+}
+
+export function citationLocation(citation: Citation, long = false) {
+  if (citation.start_sec == null) return (long ? 'page ' : 'p. ') + citation.page_number;
+  const seconds = Math.floor(citation.start_sec);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }

@@ -1,3 +1,4 @@
+import { demoImport } from './demoSources';
 import { textPages } from './mockText';
 import {
   CampusDocsApiError,
@@ -24,6 +25,8 @@ import {
   type SpacePatch,
   type ProfilePatch,
   type HomeSummary,
+  type SourceSegment,
+  type SourcePatch,
   type LibraryFile,
   type FileFilters,
 } from '../types/api';
@@ -55,6 +58,13 @@ let mediaArtifacts: MediaArtifact[] = structuredClone(INITIAL_MEDIA_ARTIFACTS);
 const queryCache = new Map<string, { answer: string; citations: Citation[]; insufficient: boolean }>();
 
 let spaces: Space[] = [];
+const segments = new Map<string, SourceSegment[]>();
+function requireSource(wid: string, did: string) {
+  requirePage(wid);
+  const source = documents.find(doc => doc.workspace_id === wid && doc.id === did);
+  if (!source) throw new Error('Source not found.');
+  return source;
+}
 const uploads = new Map<string, File>();
 function requirePage(id: string) {
   const page = workspaces.find(w => w.id === id);
@@ -84,6 +94,7 @@ function saveDirectory() {
 }
 function restoreDirectory() {
   uploads.clear();
+  segments.clear();
   queryCache.clear();
   documents = structuredClone(INITIAL_DOCUMENTS);
   documentPages = structuredClone(INITIAL_DOCUMENT_PAGES);
@@ -183,6 +194,10 @@ function retrieveMockChunks(
     if (doc.workspace_id !== workspaceId) continue;
     const pages = documentPages[doc.id] ?? [makeFallbackPage(doc, 1)];
     for (const page of pages) {
+      const scope = doc.scope_range_json;
+      if (scope && (page.page_number < (scope.page_start ?? 1) || page.page_number > (scope.page_end ?? Infinity))) continue;
+      const stamp = segments.get(doc.id)?.[page.page_number - 1];
+      if (stamp && scope && (stamp.start_sec >= (scope.end_sec ?? Infinity) || stamp.end_sec <= (scope.start_sec ?? 0))) continue;
       for (const para of page.paragraphs) {
         const hay = `${page.section_title} ${para.heading ?? ''} ${para.text} ${doc.original_filename}`.toLowerCase();
         let hits = 0;
@@ -630,6 +645,66 @@ export const mockAdapter = {
     return { uploaded, rejected };
   },
 
+  async importSource(wid: string, url: string, transcript?: string): Promise<DocumentItem> {
+    writable(wid);
+    const { doc, segments: lines } = demoImport(wid, url, transcript);
+    const content = lines.length ? lines.map(s => s.text) : ['Demo link saved. Connect the live API to read this article.'];
+    documentPages[doc.id] = content.map((text, i) => ({
+      ...makeFallbackPage(doc, i + 1), cleaned_text: text, paragraphs: [{ id: doc.id + '_' + i, text }],
+    }));
+    documents.unshift(doc);
+    segments.set(doc.id, lines);
+    syncWorkspaceDocCounts(wid);
+    return { ...doc };
+  },
+
+  async updateSource(wid: string, did: string, patch: SourcePatch): Promise<DocumentItem> {
+    writable(wid);
+    const doc = requireSource(wid, did);
+    Object.assign(doc, patch);
+    queryCache.clear();
+    return { ...doc };
+  },
+
+  async reprocessSource(wid: string, did: string): Promise<DocumentItem> {
+    writable(wid);
+    const doc = requireSource(wid, did);
+    doc.indexed_at = new Date().toISOString();
+    queryCache.clear();
+    return { ...doc };
+  },
+
+  async getSegments(wid: string, did: string): Promise<SourceSegment[]> {
+    requireSource(wid, did);
+    return structuredClone(segments.get(did) ?? []);
+  },
+
+  async updateSegment(wid: string, did: string, id: string, text: string): Promise<SourceSegment[]> {
+    writable(wid);
+    const rows = (await this.getSegments(wid, did)).filter(s => s.segment_kind === 'transcript');
+    const row = rows.find(r => r.id === id);
+    if (!row || !text.trim()) throw new Error('Provide transcript text.');
+    row.text = text.trim();
+    const page = documentPages[did][row.sort_order];
+    page.cleaned_text = page.paragraphs[0].text = row.text;
+    segments.set(did, rows);
+    queryCache.clear();
+    return this.getSegments(wid, did);
+  },
+
+  async generateChapters(wid: string, did: string): Promise<SourceSegment[]> {
+    writable(wid, true);
+    const lines = (await this.getSegments(wid, did)).filter(s => s.segment_kind === 'transcript');
+    if (!lines.length) throw new Error('A transcript is required.');
+    const chapters = lines.filter((_, i) => i % 5 === 0).map((line, i) => ({
+      ...line, id: crypto.randomUUID(), segment_kind: 'chapter' as const, sort_order: i,
+      end_sec: lines[Math.min(i * 5 + 4, lines.length - 1)].end_sec,
+      title: line.text.slice(0, 64), summary: line.text,
+    }));
+    segments.set(did, [...lines, ...chapters]);
+    return this.getSegments(wid, did);
+  },
+
   async toggleDocumentSelection(
     workspaceId: string,
     documentId: string,
@@ -676,6 +751,7 @@ export const mockAdapter = {
     writable(workspaceId);
     await delay(160);
     documents = documents.filter((d) => !(d.id === documentId && d.workspace_id === workspaceId));
+    segments.delete(documentId);
     uploads.delete(documentId);
     delete documentPages[documentId];
     syncWorkspaceDocCounts();
@@ -821,7 +897,10 @@ export const mockAdapter = {
         citations = hits.map((h, i) => ({
           index: i + 1,
           document_id: h.doc.id,
-          file_name: h.doc.original_filename,
+          file_name: h.doc.display_name || h.doc.original_filename,
+          source_type: h.doc.source_type,
+          start_sec: segments.get(h.doc.id)?.[h.page.page_number - 1]?.start_sec,
+          end_sec: segments.get(h.doc.id)?.[h.page.page_number - 1]?.end_sec,
           page_number: h.page.page_number,
           chunk_id: `${h.doc.id}_p${h.page.page_number}_c${i}`,
           paragraph_id: h.paraId,

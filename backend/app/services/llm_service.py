@@ -262,9 +262,12 @@ def build_grounded_prompt(
         capped_copy = dict(chunk)
         capped_copy["excerpt"] = excerpt
         capped_chunks.append(capped_copy)
+        location = f"p. {chunk['page_number']}"
+        if "start_sec" in chunk:
+            location = f"{chunk['start_sec']:g}s to {chunk['end_sec']:g}s"
         blocks.append(
             f'<source index="{idx}" file="{chunk["file_name"]}" page="{chunk["page_number"]}">\n'
-            f"[{idx}] ({chunk['file_name']}, p. {chunk['page_number']}): {excerpt}\n"
+            f"[{idx}] ({chunk['file_name']}, {location}): {excerpt}\n"
             f"</source>"
         )
 

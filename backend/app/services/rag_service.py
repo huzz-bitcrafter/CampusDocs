@@ -26,6 +26,8 @@ from app.services.llm_service import (
 )
 from app.services.vector_service import (
     ACTIVE_DOCUMENT_STATUSES,
+    retrieval_options,
+    source_signature,
     DEFAULT_TOP_K,
     VectorService,
     get_shared_vector_service,
@@ -172,6 +174,7 @@ class CitationValidator:
                     "file_name": str(chunk["file_name"]),
                     "page_number": int(chunk["page_number"]),
                     "chunk_id": str(chunk["chunk_id"]),
+                    **{k: chunk[k] for k in ("source_type", "start_sec", "end_sec") if k in chunk},
                     "excerpt": str(chunk["excerpt"])[:240],
                     "score": float(chunk.get("score", chunk.get("similarity", 0.0))),
                 }
@@ -288,7 +291,7 @@ class RagService:
         endpoint: str = "/query",
     ) -> RagQueryResult:
         active_docs = self._get_active_documents(db, workspace_id)
-        doc_signatures = [f"{d.id}:{d.sha256_hash}" for d in active_docs]
+        doc_signatures = [source_signature(d) for d in active_docs]
         cache_key = compute_query_cache_key(
             workspace_id=workspace_id,
             active_doc_signatures=doc_signatures,
@@ -359,6 +362,7 @@ class RagService:
             active_document_ids=[d.id for d in active_docs],
             query_embedding=q_embedding,
             top_k=DEFAULT_TOP_K,
+            **retrieval_options(active_docs),
         )
 
         best_similarity = float(hits[0]["similarity"]) if hits else 0.0

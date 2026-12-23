@@ -24,6 +24,8 @@ from app.services.llm_service import (
 from app.services.rag_service import CitationValidator, INSUFFICIENT_EVIDENCE_MESSAGE
 from app.services.vector_service import (
     ACTIVE_DOCUMENT_STATUSES,
+    retrieval_options,
+    source_signature,
     DEFAULT_TOP_K,
     VectorService,
     get_vector_service,
@@ -78,7 +80,7 @@ class WorkspaceAudioService:
         docs = _active_docs(db, user_id, workspace_id)
         return compute_query_cache_key(
             workspace_id=workspace_id,
-            active_doc_signatures=[f"{d.id}:{d.sha256_hash}" for d in docs],
+            active_doc_signatures=[source_signature(d) for d in docs],
             question=focus,
             selected_context={"kind": "workspace_audio_v1"},
         )
@@ -100,6 +102,7 @@ class WorkspaceAudioService:
             active_document_ids=[d.id for d in docs],
             query_embedding=self.embedding_service.embed_query(query),
             top_k=DEFAULT_TOP_K,
+            **retrieval_options(docs),
         )
         if topic:
             hits = [h for h in hits if h["similarity"] >= self.settings.MIN_SIMILARITY_THRESHOLD]

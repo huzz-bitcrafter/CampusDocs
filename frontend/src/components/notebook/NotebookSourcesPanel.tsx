@@ -1,16 +1,21 @@
 import { useMemo, useState } from 'react';
 import {
   Check,
+  Ellipsis,
   FileText,
   FolderOpen,
+  Globe,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Search,
+  Video,
 } from 'lucide-react';
 import { sourceFormat } from '../../utils/ragLogic';
 import type { DocumentItem, Workspace } from '../../types/api';
+import { SourceActions } from '../sources/SourceActions';
+import { rangeLabel } from '../sources/sourceRange';
 
 interface NotebookSourcesPanelProps {
   workspace: Workspace;
@@ -23,6 +28,8 @@ interface NotebookSourcesPanelProps {
   onOpenDocumentInPdf: (docId: string) => void;
   onOpenUpload: () => void;
   onOpenDocumentsManager: () => void;
+  onRefresh?: () => Promise<void>;
+  onDeleteSource?: (doc: DocumentItem) => Promise<void>;
   className?: string;
 }
 
@@ -37,9 +44,13 @@ export function NotebookSourcesPanel({
   onOpenDocumentInPdf,
   onOpenUpload,
   onOpenDocumentsManager,
+  onRefresh,
+  onDeleteSource,
   className = '',
 }: NotebookSourcesPanelProps) {
   const [filterText, setFilterText] = useState('');
+  const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
+  const menuDoc = menu && documents.find(doc => doc.id === menu.id && doc.workspace_id === workspace.id);
 
   const usableDocs = documents.filter(
     (d) => d.status === 'ready' || d.status === 'low_quality_warning'
@@ -50,7 +61,8 @@ export function NotebookSourcesPanel({
   const filteredDocs = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     if (!q) return documents;
-    return documents.filter((d) => d.original_filename.toLowerCase().includes(q));
+    return documents.filter(d => [d.original_filename, d.display_name, d.source_url]
+      .some(value => value?.toLowerCase().includes(q)));
   }, [documents, filterText]);
 
   if (collapsed) {
@@ -72,6 +84,7 @@ export function NotebookSourcesPanel({
         <button
           type="button"
           onClick={onOpenUpload}
+          disabled={workspace.is_locked}
           aria-label="Add sources"
           title="Add sources"
           className="w-8 h-8 rounded-full bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] flex items-center justify-center text-[var(--text-primary)] transition-colors"
@@ -87,14 +100,15 @@ export function NotebookSourcesPanel({
               key={doc.id}
               type="button"
               onClick={() => onOpenDocumentInPdf(doc.id)}
-              title={`${doc.original_filename} (${doc.page_count} pages)`}
+              title={`${doc.display_name || doc.original_filename} (${rangeLabel(doc)})`}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                 doc.id === activeDocumentId
                   ? 'bg-[var(--bg-tile)] text-[#E0524B] dark:text-[#F28B82]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)]'
               }`}
             >
-              <FileText className="w-4 h-4" />
+              {doc.source_type === 'youtube' ? <Video size={16} />
+                : doc.source_type === 'web' ? <Globe size={16} /> : <FileText size={16} />}
             </button>
           ))}
         </div>
@@ -128,6 +142,7 @@ export function NotebookSourcesPanel({
         <button
           type="button"
           onClick={onOpenUpload}
+          disabled={workspace.is_locked}
           className="bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] text-[var(--text-primary)] rounded-full py-2 px-3 text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -173,6 +188,7 @@ export function NotebookSourcesPanel({
             role="checkbox"
             aria-checked={allSelected}
             aria-label="Select all sources"
+            disabled={workspace.is_locked || !usableDocs.length}
             onClick={() => onBulkToggleSources(!allSelected)}
             className={`w-[16px] h-[16px] rounded-[4px] flex items-center justify-center border transition-colors ${
               allSelected
@@ -194,7 +210,7 @@ export function NotebookSourcesPanel({
             </p>
             <p className="text-[12px] text-[var(--text-muted)] mt-1 leading-relaxed">
               {documents.length === 0
-                ? 'Add a PDF, text file or Markdown document.'
+                ? 'Upload a file, paste a link or add a note.'
                 : 'Try clearing your filter term.'}
             </p>
           </div>
@@ -205,34 +221,36 @@ export function NotebookSourcesPanel({
             const isFailed = doc.status === 'failed';
             const isWarning = doc.status === 'low_quality_warning';
             const isUsable = doc.status === 'ready' || isWarning;
+            const canOpen = isUsable || doc.source_type === 'youtube';
+            const title = doc.display_name || doc.original_filename;
 
             return (
               <div
                 key={doc.id}
-                className="group flex items-center gap-2.5 py-2 px-2.5 rounded-lg hover:bg-[var(--bg-tile)]/70 transition-colors"
+                className={`flex items-center gap-1.5 py-2 px-2.5 rounded-lg hover:bg-[var(--bg-tile)]/70 transition-colors ${doc.id === activeDocumentId ? 'bg-[var(--bg-tile)]' : ''}`}
               >
                 {/* Source format */}
                 <button
                   type="button"
-                  onClick={() => isUsable && onOpenDocumentInPdf(doc.id)}
-                  disabled={!isUsable}
+                  onClick={() => onOpenDocumentInPdf(doc.id)}
+                  disabled={!canOpen}
                   title={
-                    isUsable
-                      ? `Inspect ${doc.original_filename} in the viewer`
+                    canOpen
+                      ? `Inspect ${title} in the viewer`
                       : doc.error_message || 'Document indexing'
                   }
-                  className="shrink-0 flex items-center justify-center disabled:cursor-default"
+                  className="w-12 shrink-0 flex items-center justify-center disabled:cursor-default"
                 >
                   {isIndexing ? (
                     <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-sky)]" />
                   ) : (
                     <span
-                      className={`inline-flex items-center justify-center px-1 h-[18px] rounded-[4px] font-mono-code text-[8.5px] font-bold tracking-tight ${
+                      className={`inline-flex w-full items-center justify-center h-5 rounded-[4px] font-mono-code text-[10px] font-bold tracking-tight ${
                         isFailed
-                          ? 'bg-[#E46962]/20 text-[#D93025] dark:text-[#F28B82] line-through'
+                          ? 'bg-[var(--bg-island)] text-[var(--status-error)] line-through'
                           : isWarning
-                            ? 'bg-[#F59E0B]/18 text-[#B45309] dark:text-[#FDD663]'
-                            : 'bg-[#E46962]/18 text-[#D93025] dark:text-[#F28B82]'
+                            ? 'bg-[var(--bg-island)] text-[var(--status-warning)]'
+                            : 'bg-[var(--accent-soft)] text-[var(--accent-sky)]'
                       }`}
                     >
                       {sourceFormat(doc)}
@@ -243,8 +261,9 @@ export function NotebookSourcesPanel({
                 {/* Single-line Filename + Hover/Status Caption */}
                 <button
                   type="button"
-                  onClick={() => isUsable && onOpenDocumentInPdf(doc.id)}
-                  disabled={!isUsable}
+                  onClick={() => onOpenDocumentInPdf(doc.id)}
+                  disabled={!canOpen}
+                  title={title}
                   className="flex-1 min-w-0 text-left disabled:cursor-default"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -253,15 +272,15 @@ export function NotebookSourcesPanel({
                         isFailed ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
                       }`}
                     >
-                      {doc.original_filename}
+                      {title}
                     </span>
                   </div>
 
                   {isIndexing ? (
                     <p className="text-[11px] text-[var(--accent-sky)] truncate mt-0.5">
                       {doc.status === 'indexing'
-                        ? `Indexing ${doc.indexing_progress ?? 55}%…`
-                        : `Extracting ${sourceFormat(doc)}…`}
+                        ? `Indexing${doc.indexing_progress == null ? '' : ' ' + doc.indexing_progress + '%'}…`
+                        : doc.status === 'pending' ? 'Queued…' : `Extracting ${sourceFormat(doc)}…`}
                     </p>
                   ) : isFailed ? (
                     <p
@@ -283,13 +302,20 @@ export function NotebookSourcesPanel({
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: 'var(--status-warning)' }}
                       />
-                      {doc.page_count}p · Sparse text
+                      {rangeLabel(doc)} · Sparse text
                     </p>
                   ) : (
-                    <p className="text-[11px] text-[var(--text-muted)] hidden group-hover:block truncate mt-0.5">
-                      {doc.page_count} pages
+                    <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                      {doc.scope_range_json ? 'Range' : 'Ready'} · {rangeLabel(doc)}
                     </p>
                   )}
+                </button>
+
+                <button type="button" aria-label={`Source actions for ${title}`} aria-haspopup="dialog"
+                  aria-expanded={menuDoc?.id === doc.id}
+                  onClick={event => setMenu({ id: doc.id, anchor: event.currentTarget.getBoundingClientRect() })}
+                  className="p-1.5 rounded-lg hover:bg-[var(--bg-tile-hover)] text-[var(--text-secondary)]">
+                  <Ellipsis size={16} aria-hidden="true" />
                 </button>
 
                 {/* Monochrome Rounded-Square Outline Checkbox */}
@@ -297,8 +323,8 @@ export function NotebookSourcesPanel({
                   type="button"
                   role="checkbox"
                   aria-checked={doc.is_selected && isUsable}
-                  aria-label={`Include ${doc.original_filename} in RAG answers`}
-                  disabled={!isUsable}
+                  aria-label={`Include ${title} in RAG answers`}
+                  disabled={!isUsable || workspace.is_locked}
                   onClick={() => onToggleSource(doc.id, !doc.is_selected)}
                   className={`w-[16px] h-[16px] rounded-[4px] flex items-center justify-center border shrink-0 transition-colors disabled:opacity-25 disabled:cursor-not-allowed ${
                     doc.is_selected && isUsable
@@ -313,6 +339,11 @@ export function NotebookSourcesPanel({
           })
         )}
       </div>
+
+      {menu && menuDoc && (
+        <SourceActions doc={menuDoc} anchor={menu.anchor} locked={workspace.is_locked}
+          onRefresh={onRefresh} onDeleteSource={onDeleteSource} onDismiss={() => setMenu(null)} />
+      )}
 
       {/* Subtle Bottom Workspace Capacity Caption */}
       <div className="px-4 py-2.5 border-t border-[var(--border-hairline)] shrink-0 flex items-center justify-between text-[11.5px] text-[var(--text-muted)]">

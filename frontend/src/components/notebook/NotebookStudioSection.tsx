@@ -68,6 +68,8 @@ interface NotebookStudioSectionProps {
   onBulkToggleSources: (selected: boolean) => void;
   onOpenDocumentInPdf: (docId: string) => void;
   onOpenDocumentsView: () => void;
+  onRefresh: () => Promise<void>;
+  onDeleteSource: (doc: DocumentItem) => Promise<void>;
   onOpenUpload: () => void;
   onOpenExplainerStudio: (prefillTopic?: string) => void;
   onOpenSettings: () => void;
@@ -273,6 +275,8 @@ export function NotebookStudioSection({
   onBulkToggleSources,
   onOpenDocumentInPdf,
   onOpenDocumentsView,
+  onRefresh,
+  onDeleteSource,
   onOpenUpload,
   onOpenExplainerStudio,
   onOpenSettings,
@@ -415,6 +419,8 @@ export function NotebookStudioSection({
   const breadcrumb = [spaceName || 'Private', parent?.name].filter(Boolean).join(' / ');
   const sources = (
     <NotebookSourcesPanel
+      onRefresh={onRefresh}
+      onDeleteSource={onDeleteSource}
       workspace={activeWorkspace}
       documents={documents}
       activeDocumentId={activeDocumentId}
@@ -467,6 +473,9 @@ export function NotebookStudioSection({
       </div>
       <div className="flex-1 min-h-0 flex overflow-hidden [&>*]:flex-1">
         <PdfViewerPane
+          onRefresh={onRefresh}
+          locked={activeWorkspace.is_locked}
+          aiEnabled={activeWorkspace.ai_enabled}
           workspaceId={activeWorkspace.id}
           document={activeDocument}
           pageNumber={activePageNumber}

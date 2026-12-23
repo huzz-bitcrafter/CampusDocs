@@ -86,6 +86,12 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("logout", "POST", "/api/v1/auth/logout", "void", False),
         ("me", "GET", "/api/v1/auth/me", "User", False),
         ("updateProfile", "PATCH", "/api/v1/auth/me", "User", False),
+        ("importSource", "POST", "/api/v1/workspaces/{wid}/sources/url", "DocumentItem", False),
+        ("updateSource", "PATCH", "/api/v1/workspaces/{wid}/documents/{did}", "DocumentItem", False),
+        ("reprocessSource", "POST", "/api/v1/workspaces/{wid}/documents/{did}/reprocess", "DocumentItem", False),
+        ("getSegments", "GET", "/api/v1/workspaces/{wid}/documents/{did}/segments", "SourceSegment[]", False),
+        ("updateSegment", "PATCH", "/api/v1/workspaces/{wid}/documents/{did}/segments", "SourceSegment[]", False),
+        ("generateChapters", "POST", "/api/v1/workspaces/{wid}/documents/{did}/chapters/generate", "SourceSegment[]", False),
         ("getHomeSummary", "GET", "/api/v1/home/summary", "HomeSummary", False),
         ("getSpaces", "GET", "/api/v1/spaces", "Space[]", False),
         ("getSpace", "GET", "/api/v1/spaces/{sid}", "Space", False),
@@ -193,6 +199,7 @@ def audit_openapi(openapi: dict[str, Any], ts_interfaces: dict[str, list[str]]) 
     schema_pairs = {
         "User": "UserOut",
         "Space": "SpaceOut",
+        "SourceSegment": "SourceSegmentOut",
         "HomeSummary": "HomeSummaryOut",
         "AuthResponse": "AuthResponse",
         "Workspace": "WorkspaceOut",
@@ -530,7 +537,49 @@ def run_live_roundtrip(base_url: str, ts_interfaces: dict[str, list[str]]) -> di
             assert client.get(f"{base}/file", headers=headers).content == (md_bytes if is_md else text_bytes)
         results["checks"]["text_and_markdown_round_trip"] = "PASS"
 
-        # 6. Delete workspace (cascade cleanup)
+        # 6. A manually supplied transcript keeps this check independent of external sites.
+        source = client.post(f"{api}/workspaces/{wid}/sources/url", headers=headers, json={
+            "url": "https://youtu.be/J7DzL2_Na80",
+            "transcript": "00:00 An introduction to the course and its learning objectives.\n"
+                          "00:12 The second section covers a practical example and its solution.",
+        })
+        assert source.status_code == 201, source.text
+        video = source.json()
+        assert video["source_type"] == "youtube" and video["external_id"] == "J7DzL2_Na80"
+        base = f"{api}/workspaces/{wid}/documents/{video['id']}"
+
+        def wait_for_source() -> None:
+            for _ in range(100):
+                entries = client.get(f"{api}/workspaces/{wid}/documents", headers=headers).json()
+                item = next(r for r in entries if r["id"] == video["id"])
+                if item["status"] == "ready":
+                    assert item["page_count"] == 2 and item["chunk_count"] >= 1
+                    return
+                assert item["status"] != "failed", item
+                time.sleep(0.25)
+            raise AssertionError("Transcript was not indexed in time")
+
+        wait_for_source()
+        lines = client.get(base + "/segments", headers=headers).json()
+        assert len(lines) == 2 and lines[1]["start_sec"] == 12
+        assert set(ts_interfaces["SourceSegment"]).issubset(lines[1])
+        patch = client.patch(base, headers=headers, json={
+            "display_name": "Test lecture", "scope_range_json": {"start_sec": 1, "end_sec": 10},
+        })
+        assert patch.status_code == 200 and patch.json()["display_name"] == "Test lecture", patch.text
+        edit = client.patch(base + "/segments", headers=headers, json={
+            "id": lines[0]["id"], "text": "The revised course introduction and learning objectives.",
+        })
+        assert edit.status_code == 200 and edit.json()[0]["text"].startswith("The revised"), edit.text
+        wait_for_source()
+        reprocess = client.post(base + "/reprocess", headers=headers)
+        assert reprocess.status_code == 202, reprocess.text
+        wait_for_source()
+        assert client.post(base + "/chapters/generate").status_code == 401
+        assert "The revised" in client.get(base + "/pages/1", headers=headers).json()["cleaned_text"]
+        results["checks"]["transcript_scope_and_reindex"] = "PASS"
+
+        # 7. Delete workspace (cascade cleanup)
         del_ws = client.delete(f"{api}/workspaces/{wid}", headers=headers)
         assert del_ws.status_code == 204
         assert client.get(f"{api}/workspaces", headers=headers).json() == []

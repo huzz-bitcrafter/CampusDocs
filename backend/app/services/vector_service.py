@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from pathlib import Path
@@ -55,6 +56,41 @@ def get_active_document_ids(db: Session, workspace_id: uuid.UUID) -> list[uuid.U
     return list(rows)
 
 
+def source_signature(doc: Document) -> str:
+    """Invalidate old answers and audio when evidence scope or its citation name changes."""
+    base = f"{doc.id}:{doc.sha256_hash}"
+    if doc.scope_range_json or doc.display_name:
+        return base + ":" + json.dumps([doc.scope_range_json, doc.display_name], sort_keys=True)
+    return base
+
+
+def retrieval_options(docs: list[Document]) -> dict[str, Any]:
+    scopes = {str(d.id): d.scope_range_json for d in docs if d.scope_range_json}
+    names = {str(d.id): d.display_name for d in docs if d.display_name}
+    return {"source_ranges": scopes, "display_names": names} if scopes or names else {}
+
+
+def _document_filter(ids: list[str], scopes: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Restrict each source before ranking. Out-of-range hits cannot use a top-k slot."""
+    unlimited = [doc for doc in ids if not scopes.get(doc)]
+    choices: list[dict[str, Any]] = []
+    if unlimited:
+        choices.append({"document_id": {"$in": unlimited}})
+    for doc in ids:
+        scope = scopes.get(doc)
+        if not scope:
+            continue
+        if "page_start" in scope:
+            limits = [{"page_number": {"$gte": scope["page_start"]}},
+                      {"page_number": {"$lte": scope["page_end"]}}]
+        else:
+            # Captions and time windows intersect over a non-empty interval.
+            limits = [{"start_sec": {"$lt": float(scope["end_sec"])}},
+                      {"end_sec": {"$gt": float(scope["start_sec"])}}]
+        choices.append({"$and": [{"document_id": doc}, *limits]})
+    return choices[0] if len(choices) == 1 else {"$or": choices}
+
+
 class VectorService:
     """Manages persistent ChromaDB chunks with unconditional workspace_id filtering."""
 
@@ -95,6 +131,9 @@ class VectorService:
         active_document_ids: list[uuid.UUID | str],
         query_embedding: list[float],
         top_k: int = DEFAULT_TOP_K,
+        *,
+        source_ranges: dict[str, dict[str, Any]] | None = None,
+        display_names: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         """Execute ChromaDB similarity search strictly scoped to workspace_id + active docs."""
         ws_raw = str(workspace_id or "").strip()
@@ -140,7 +179,7 @@ class VectorService:
         where_filter: dict[str, Any] = {
             "$and": [
                 {"workspace_id": ws_str},
-                {"document_id": {"$in": doc_strs}},
+                _document_filter(doc_strs, source_ranges or {}),
             ]
         }
         res = self.collection.query(
@@ -163,7 +202,8 @@ class VectorService:
                     "chunk_id": meta["chunk_id"],
                     "workspace_id": meta["workspace_id"],
                     "document_id": meta["document_id"],
-                    "file_name": meta["file_name"],
+                    "file_name": (display_names or {}).get(meta["document_id"], meta["file_name"]),
+                    **{k: meta[k] for k in ("source_type", "start_sec", "end_sec") if k in meta},
                     "page_number": int(meta["page_number"]),
                     "chunk_index": int(meta.get("chunk_index", 0)),
                     "char_start": int(meta.get("char_start", 0)),
@@ -184,11 +224,15 @@ class VectorService:
     ) -> tuple[list[uuid.UUID], list[dict[str, Any]]]:
         """Resolve active DB sources for workspace_id and run strictly scoped vector retrieval."""
         active_ids = get_active_document_ids(db, workspace_id)
+        documents = list(db.scalars(select(Document).where(
+            Document.workspace_id == workspace_id, Document.id.in_(active_ids)
+        )))
         hits = self.query_workspace(
             workspace_id=workspace_id,
             active_document_ids=active_ids,
             query_embedding=query_embedding,
             top_k=top_k,
+            **retrieval_options(documents),
         )
         return active_ids, hits
 

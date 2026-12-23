@@ -5,6 +5,8 @@ import { apiClient } from '../../api/client';
 import type { Citation, DocumentItem, DocumentPageContent, QuerySelectedContext } from '../../types/api';
 import { PageControls } from './PageControls';
 import { SelectionQuickBar } from './SelectionQuickBar';
+import { parsePageLink } from '../home/quickPages';
+import { YouTubeViewer } from './YouTubeViewer';
 
 interface PdfViewerPaneProps {
   workspaceId: string;
@@ -15,6 +17,9 @@ interface PdfViewerPaneProps {
   onChangePage: (page: number) => void;
   onSelectionAction: (ctx: QuerySelectedContext) => void;
   onOpenUpload: () => void;
+  locked?: boolean;
+  aiEnabled?: boolean;
+  onRefresh?: () => Promise<void>;
 }
 
 export function citedParagraphId(page: DocumentPageContent, citation: Citation) {
@@ -49,7 +54,18 @@ export function SourceText({ text, query, plain }: { text: string; query: string
   );
 }
 
-export function PdfViewerPane({
+export function PdfViewerPane(props: PdfViewerPaneProps) {
+  const doc = props.document;
+  if (doc?.workspace_id === props.workspaceId && doc.source_type === 'youtube') {
+    return <YouTubeViewer key={doc.id} doc={doc} pageNumber={props.pageNumber}
+      citation={props.highlightedCitation?.document_id === doc.id ? props.highlightedCitation : null}
+      onClearCitation={props.onClearHighlightedCitation} locked={props.locked} aiEnabled={props.aiEnabled}
+      onOpenUpload={props.onOpenUpload} onRefresh={props.onRefresh} />;
+  }
+  return <PageViewer {...props} />;
+}
+
+function PageViewer({
   workspaceId,
   document,
   pageNumber,
@@ -64,6 +80,8 @@ export function PdfViewerPane({
   const ready = activeDoc?.status === 'ready' || activeDoc?.status === 'low_quality_warning';
   const format = sourceFormat(activeDoc);
   const plain = format !== 'PDF';
+  const article = activeDoc?.source_type === 'web' && activeDoc.source_url ? parsePageLink(activeDoc.source_url) : null;
+  const name = activeDoc?.display_name || activeDoc?.original_filename;
   const [loaded, setLoaded] = useState<DocumentPageContent | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -102,7 +120,7 @@ export function PdfViewerPane({
         if (mounted) setLoadFailed(true);
       });
     return () => { mounted = false; };
-  }, [workspaceId, documentId, pageNumber, ready, retry]);
+  }, [workspaceId, documentId, pageNumber, ready, retry, activeDoc?.indexed_at]);
 
   useEffect(() => {
     if (!citedId) return;
@@ -255,14 +273,14 @@ export function PdfViewerPane({
               No document open in viewer
             </p>
             <p className="text-[12px] text-[var(--text-secondary)] mt-1">
-              Upload a PDF, text or Markdown file, or select a document from the sidebar.
+              Add a source or select one from the sidebar.
             </p>
             <button
               type="button"
               onClick={onOpenUpload}
               className="mt-4 px-3.5 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-[12px] font-semibold hover:bg-[var(--accent-hover)] transition-colors"
             >
-              Upload file
+              Add source
             </button>
           </div>
         ) : !ready ? (
@@ -299,10 +317,14 @@ export function PdfViewerPane({
             {/* Academic Paper Header */}
             <div className="px-7 sm:px-9 pt-6 pb-4 border-b border-slate-200 flex items-center justify-between gap-3 text-[11px] text-slate-500">
               <span className="truncate font-medium">
-                {plain ? activeDoc.original_filename : pageContent?.course_header ?? activeDoc.original_filename}
+                {plain ? name : pageContent?.course_header ?? name}
               </span>
+              {article && <a href={article.url} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-blue-700 underline shrink-0">
+                Open article <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>}
               <span className="font-mono-code truncate text-slate-500">
-                {plain ? format : activeDoc.original_filename} · p.{pageNumber}
+                {plain ? format : name} · p.{pageNumber}
               </span>
             </div>
 
@@ -415,7 +437,7 @@ export function PdfViewerPane({
 
             {/* Paper Footer */}
             <div className="px-7 sm:px-9 py-3.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-              <span>{plain ? (format === 'MD' ? 'Markdown source · UTF-8' : 'Plain text · UTF-8')
+              <span>{article ? article.host : plain ? (format === 'MD' ? 'Markdown source · UTF-8' : 'Plain text · UTF-8')
                 : 'PyMuPDF Page-Preserving Extraction · Chunked 900/120'}</span>
               <div className="flex items-center gap-3">
                 {!plain && !apiClient.isMockMode && (

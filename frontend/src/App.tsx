@@ -33,6 +33,7 @@ import { ToastContainer } from './components/common/ToastContainer';
 import { SettingsModal } from './components/common/SettingsModal';
 import { CreateWorkspaceModal } from './components/common/CreateWorkspaceModal';
 import { CustomizeWorkspaceModal } from './components/workspaces/CustomizeWorkspaceModal';
+import { AddSourceDialog } from './components/documents/AddSourceDialog';
 import { UploadDropzone } from './components/documents/UploadDropzone';
 import { StudioDrawer } from './components/media/StudioDrawer';
 import { AuthPage } from './pages/AuthPage';
@@ -64,7 +65,7 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const selectedSources = documents
     .filter(doc => doc.is_selected && (doc.status === 'ready' || doc.status === 'low_quality_warning'))
-    .map(doc => doc.id).sort().join(',');
+    .map(doc => JSON.stringify([doc.id, doc.scope_range_json, doc.display_name, doc.indexed_at])).sort().join(',');
   const audioPlayer = useAudioOverviews(
     user?.id, activeWorkspaceId, activeConversationId, selectedSources,
     activeView === 'notebook' || activeView === 'workspace', setMessages
@@ -79,6 +80,7 @@ export default function App() {
   const [composerValue, setComposerValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [sourceTarget, setSourceTarget] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioPrefillTopic, setStudioPrefillTopic] = useState('');
@@ -246,6 +248,7 @@ export default function App() {
     setStudioOpen(false);
     setSettingsOpen(false);
     setUploadOpen(false);
+    setSourceTarget(null);
     setPageDialog(null);
     setCreateWsOpen(false);
     setCustomizeModal(null);
@@ -308,6 +311,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !activeWorkspaceId || authChecking) return;
+    setSourceTarget(current => current === activeWorkspaceId ? current : null);
     if (activeView === 'home' || activeView === 'files') return;
     const id = activeWorkspaceId;
     let active = true;
@@ -356,7 +360,8 @@ export default function App() {
     if (session.current !== version) return;
     await openCreatedPage(page);
     if (session.current !== version) return;
-    if (payload.page_type === 'document' && !payload.properties_json?.pending_source_url) setUploadOpen(true);
+    if (payload.properties_json?.pending_source_url) setSourceTarget(page.id);
+    else if (payload.page_type === 'document') setUploadOpen(true);
   };
 
   const handleCreateWorkspace = async (payload: { name: string; subject_code: string; description: string }) => {
@@ -550,6 +555,34 @@ export default function App() {
     }
   };
 
+  const refreshSources = async () => {
+    if (!activeWorkspace) return;
+    const version = navigation.current;
+    const items = await apiClient.getDocuments(activeWorkspace.id);
+    if (version !== navigation.current) return;
+    setDocuments(items);
+    setWorkspaces(prev => prev.map(page => page.id === activeWorkspace.id ? { ...page, doc_count: items.length } : page));
+  };
+
+  const sourceAdded = (doc: DocumentItem) => {
+    setSourceTarget(null);
+    if (!activeWorkspace || activeWorkspace.id !== doc.workspace_id) return;
+    setDocuments(prev => [doc, ...prev.filter(item => item.id !== doc.id)]);
+    setActiveDocumentId(doc.id);
+    setActivePageNumber(1);
+    setHighlightedCitation(null);
+    const props = activeWorkspace.properties_json;
+    if (props?.pending_source_url && doc.source_url) {
+      const newProps = { ...props };
+      delete newProps.pending_source_url;
+      void actions.onUpdatePage(doc.workspace_id, { properties_json: newProps }).catch(reportError);
+    } else {
+      setWorkspaces(prev => prev.map(page => page.id === doc.workspace_id ? { ...page, doc_count: page.doc_count + 1 } : page));
+    }
+    addToast('Source added. Open it in Sources to review its contents.');
+    void refreshSources().catch(reportError);
+  };
+
   const handleDeleteDocument = async (doc: DocumentItem) => {
     if (!activeWorkspace) return;
     const version = navigation.current;
@@ -684,7 +717,7 @@ export default function App() {
   const handleCitationJump = (citation: Citation) => {
     setActiveDocumentId(citation.document_id);
     setActivePageNumber(citation.page_number);
-    setHighlightedCitation(citation);
+    setHighlightedCitation({ ...citation });
   };
 
   const handleRateMessage = (messageId: string, rating: 'up' | 'down') => {
@@ -819,6 +852,8 @@ export default function App() {
         />
       ) : activeView === 'notebook' ? (
         <NotebookStudioSection
+          onRefresh={refreshSources}
+          onDeleteSource={handleDeleteDocument}
           notesByWorkspace={notesByWorkspace}
           setNotesByWorkspace={setNotesByWorkspace}
           key={activeWorkspace.id}
@@ -879,7 +914,7 @@ export default function App() {
             setHighlightedCitation(null);
           }}
           onOpenDocumentsView={() => changeView('documents')}
-          onOpenUpload={() => setUploadOpen(true)}
+          onOpenUpload={() => setSourceTarget(activeWorkspace.id)}
           onOpenExplainerStudio={(prefillTopic) => {
             if (prefillTopic) setStudioPrefillTopic(prefillTopic);
             setStudioOpen(true);
@@ -899,6 +934,7 @@ export default function App() {
         />
       ) : activeView === 'workspace' ? (
         <WorkspacePage
+          onRefresh={refreshSources}
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}
           onSelectWorkspace={id => void handleSelectWorkspace(id).catch(reportError)}
@@ -946,7 +982,7 @@ export default function App() {
           rateLimitBanner={rateLimitBanner}
           onDismissRateLimit={() => setRateLimitBanner(null)}
           onOpenDocumentsView={() => changeView('documents')}
-          onOpenUpload={() => setUploadOpen(true)}
+          onOpenUpload={() => setSourceTarget(activeWorkspace.id)}
           onToggleStudio={() => setStudioOpen((o) => !o)}
           studioOpen={studioOpen}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -993,6 +1029,14 @@ export default function App() {
         activeAudioId={audioPlayer.activeId}
         isAudioPlaying={audioPlayer.isPlaying}
       />
+
+      {sourceTarget === activeWorkspace.id && (
+        <AddSourceDialog workspace={activeWorkspace}
+          onDismiss={() => setSourceTarget(null)}
+          onUpload={() => { setSourceTarget(null); setUploadOpen(true); }}
+          onAdded={sourceAdded}
+        />
+      )}
 
       {/* Upload files */}
       <UploadDropzone

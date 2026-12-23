@@ -22,6 +22,8 @@ import {
   type SpacePatch,
   type ProfilePatch,
   type HomeSummary,
+  type SourcePatch,
+  type SourceSegment,
   type LibraryFile,
   type FileFilters,
 } from '../types/api';
@@ -417,6 +419,46 @@ export const apiClient = {
       method: 'POST',
       body: form,
     });
+  },
+
+  async importSource(wid: string, url: string, transcript?: string): Promise<DocumentItem> {
+    return USE_MOCK_API ? mockAdapter.importSource(wid, url, transcript) :
+      requestJson(`/workspaces/${wid}/sources/url`, {
+        method: 'POST', body: JSON.stringify({ url, transcript: transcript || undefined }),
+      });
+  },
+
+  async updateSource(wid: string, did: string, patch: SourcePatch): Promise<DocumentItem> {
+    return USE_MOCK_API ? mockAdapter.updateSource(wid, did, patch) :
+      requestJson(`/workspaces/${wid}/documents/${did}`, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      });
+  },
+
+  async reprocessSource(wid: string, did: string): Promise<DocumentItem> {
+    return USE_MOCK_API ? mockAdapter.reprocessSource(wid, did) :
+      requestJson(`/workspaces/${wid}/documents/${did}/reprocess`, {
+        method: 'POST',
+      });
+  },
+
+  async getSegments(wid: string, did: string): Promise<SourceSegment[]> {
+    return USE_MOCK_API ? mockAdapter.getSegments(wid, did) :
+      requestJson(`/workspaces/${wid}/documents/${did}/segments`);
+  },
+
+  async updateSegment(wid: string, did: string, id: string, text: string): Promise<SourceSegment[]> {
+    return USE_MOCK_API ? mockAdapter.updateSegment(wid, did, id, text) :
+      requestJson(`/workspaces/${wid}/documents/${did}/segments`, {
+        method: 'PATCH', body: JSON.stringify({ id, text }),
+      });
+  },
+
+  async generateChapters(wid: string, did: string): Promise<SourceSegment[]> {
+    return USE_MOCK_API ? mockAdapter.generateChapters(wid, did) :
+      requestJson(`/workspaces/${wid}/documents/${did}/chapters/generate`, {
+        method: 'POST',
+      });
   },
 
   async toggleDocumentSelection(
