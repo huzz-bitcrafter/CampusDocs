@@ -172,7 +172,7 @@ export function WorkspacesHomePage({
       }}
     >
       {/* Top Navigation Taskbar (64px height, px-4 sm:px-8) */}
-      <header className="sticky top-0 z-30 h-[64px] px-2 min-[360px]:px-4 sm:px-8 bg-[var(--bg-obsidian-canvas)]/95 backdrop-blur-sm flex items-center justify-between gap-1 min-[360px]:gap-3 border-b border-[var(--border-hairline)]">
+      <header className="sticky top-0 z-30 h-[64px] px-2 min-[360px]:px-4 sm:px-8 bg-[var(--bg-obsidian-canvas)] flex items-center justify-between gap-1 min-[360px]:gap-3 border-b border-[var(--border-hairline)]">
         {/* Left Cluster: Brand + Filter Tabs */}
         <div className="flex items-center min-w-0">
           <button
@@ -191,7 +191,7 @@ export function WorkspacesHomePage({
 
           <nav
             aria-label="Workspace filter tabs"
-            className="hidden min-[1360px]:flex items-center ml-8 gap-1"
+            className="hidden min-[1720px]:flex items-center ml-8 gap-1"
           >
             <button
               type="button"
@@ -465,7 +465,7 @@ export function WorkspacesHomePage({
       </header>
 
       {/* Keep filters and search below the header when the wordmark needs room. */}
-      <div className="min-[1360px]:hidden px-4 pt-2 pb-1 space-y-2.5">
+      <div className="min-[1720px]:hidden px-4 pt-2 pb-1 space-y-2.5">
         <div className="relative lg:hidden flex items-center">
           <Search
             className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 pointer-events-none"
@@ -507,7 +507,7 @@ export function WorkspacesHomePage({
       </div>
 
       {/* Main Content Container */}
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-6 pb-14 space-y-10">
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-14 space-y-10">
         {activeTab === 'all' && !normalizedQuery && (
           <HomeOverview
             name={user.full_name}
@@ -527,7 +527,7 @@ export function WorkspacesHomePage({
             <div className="flex items-center justify-between mb-4">
               <h1
                 id="featured-workspaces-heading"
-                className="text-[20px] font-medium tracking-[-0.015em] text-[var(--text-primary)]"
+                className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]"
               >
                 Featured workspaces
               </h1>
@@ -695,7 +695,7 @@ export function WorkspacesHomePage({
               <div className="flex items-center gap-2.5">
                 <h2
                   id="recent-workspaces-heading"
-                  className="text-[20px] font-medium tracking-[-0.015em] text-[var(--text-primary)]"
+                  className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]"
                 >
                   {activeTab === 'archives' ? 'Subject archives' : 'Recent workspaces'}
                 </h2>
@@ -714,7 +714,7 @@ export function WorkspacesHomePage({
               <button
                 type="button"
                 onClick={onCreateWorkspaceClick}
-                className="bg-[#1B57D0] hover:bg-[#2563EB] text-white text-[13.5px] font-medium px-5 py-2.5 rounded-full inline-flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap"
+                className="bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-[13.5px] font-medium px-4 py-2.5 rounded-lg inline-flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 stroke-[2.25]" />
                 <span>New workspace</span>
@@ -738,7 +738,7 @@ export function WorkspacesHomePage({
                   return (
                     <article
                       key={ws.id}
-                      className={`h-[164px] rounded-[20px] bg-[var(--bg-island)] hover:bg-[var(--bg-island-hover)] border border-[var(--border-hairline)] transition-colors p-5 flex flex-col justify-between relative group ${
+                      className={`h-[164px] rounded-[14px] bg-[var(--bg-island)] hover:bg-[var(--bg-island-hover)] border border-[var(--border-hairline)] transition-colors p-5 flex flex-col justify-between relative group ${
                         menuOpen ? 'z-30' : 'z-0'
                       }`}
                     >
