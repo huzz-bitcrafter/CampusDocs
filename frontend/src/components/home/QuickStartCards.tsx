@@ -66,9 +66,9 @@ export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCrea
   );
 
   return (
-    <section aria-labelledby="quick-start-heading" className="@container space-y-3">
+    <section aria-labelledby="quick-start-heading" className="@container space-y-4">
       <div className="flex items-center flex-wrap justify-between gap-2">
-        <h2 id="quick-start-heading" className="font-semibold text-base">What would you like to work on?</h2>
+        <h2 id="quick-start-heading" className="font-medium text-sm text-[var(--text-secondary)]">What would you like to work on?</h2>
         <label className="flex max-w-full items-center gap-2 text-sm">
           <span className="shrink-0 text-[var(--text-secondary)]">Create in</span>
           <select value={spaceId ?? ''} disabled={pending !== null} onChange={event => setChoice(event.target.value || null)}
@@ -83,13 +83,13 @@ export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCrea
           <button key={id} type="button" disabled={pending !== null} onClick={() => void create(id)}
             aria-label={title} aria-describedby={`home-${id}-hint`} aria-busy={pending === id}
             aria-haspopup={id === 'link' ? 'dialog' : undefined}
-            className="flex flex-col text-left p-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-island)] hover:border-[var(--accent-sky)] disabled:opacity-60">
-            <span className="flex flex-wrap items-center gap-1.5 text-[var(--accent-sky)]">
+            className="group flex min-h-[132px] flex-col text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-island)] hover:border-[var(--accent-sky)] hover:bg-[var(--bg-island-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-60">
+            <span className="flex min-h-6 flex-wrap items-center gap-2 text-[var(--text-secondary)]">
               <Icon size={19} aria-hidden="true" />
-              {badge && <span className="rounded-md bg-[var(--accent-soft)] px-1 py-0.5 text-[11px] font-semibold">{badge}</span>}
+              {badge && <span className="rounded-md bg-[var(--bg-tile)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">{badge}</span>}
             </span>
-            <span className="font-semibold text-sm mt-3">{title}</span>
-            <span id={`home-${id}-hint`} className="text-xs text-[var(--text-secondary)] mt-1">
+            <span className="font-semibold text-sm mt-4">{title}</span>
+            <span id={`home-${id}-hint`} className="text-xs leading-relaxed text-[var(--text-secondary)] mt-1">
               {pending === id ? 'Creating page…' : hint}
             </span>
           </button>

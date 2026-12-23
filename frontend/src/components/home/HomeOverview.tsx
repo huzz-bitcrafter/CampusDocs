@@ -26,7 +26,7 @@ const icons: Record<PageType, LucideIcon> = {
   notes: BookOpenText, document: FileText, video: Film, flashcards: Layers,
   quiz: CircleHelp, canvas: Shapes, slides: Presentation,
 };
-const panel = 'min-w-0 p-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-island)]';
+const panel = 'min-w-0 p-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-island)]';
 const menuButton = 'w-full px-3 py-2 rounded-lg text-left hover:bg-[var(--bg-tile)] disabled:opacity-50';
 
 function count(value: number, unit: string) {
@@ -60,13 +60,13 @@ function RecentPages({
 
   return (
     <>
-      <ul className="mt-2">
+      <ul className="mt-3 divide-y divide-[var(--border-hairline)]">
         {pages.slice(0, 8).map(page => {
           const Icon = icons[page.page_type ?? 'document'];
           const group = spaces.find(space => space.id === page.space_id)?.name ?? 'Private';
           return (
-            <li key={page.id} className="flex items-center rounded-xl hover:bg-[var(--bg-tile)]">
-              <button className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-sm text-left"
+            <li key={page.id} className="flex items-center rounded-lg hover:bg-[var(--bg-tile)]">
+              <button className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 px-2 text-sm text-left"
                 type="button" onClick={() => onOpenWorkspace(page.id)} title={page.name}>
                 <Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--accent-sky)]" />
                 <span className="min-w-0 flex-1">
@@ -137,17 +137,17 @@ export function HomeOverview(props: Props) {
     .slice(0, 4);
 
   return (
-    <div className="space-y-5 @container">
+    <div className="space-y-7 @container">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight break-words">{greeting(name, today.getHours())}</h1>
-        {counts && <p className="text-sm mt-1 text-[var(--text-secondary)]">
+        <h1 className="text-[26px] sm:text-[32px] font-semibold leading-tight tracking-[-0.035em] break-words">{greeting(name, today.getHours())}</h1>
+        {counts && <p className="text-xs mt-2 text-[var(--text-muted)]">
           {count(counts.pages, 'page')} · {count(counts.spaces, 'space')} · {count(counts.files, 'file')}
         </p>}
       </div>
       <QuickStartCards {...props} />
       <div className="grid items-start gap-4 @[720px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <section className={panel} aria-labelledby="recently-visited-heading">
-          <h2 id="recently-visited-heading" className="font-semibold">Recently visited</h2>
+          <h2 id="recently-visited-heading" className="font-semibold text-sm">Recently visited</h2>
           {failure ? <ErrorBanner tone="error" title="Could not load recent pages" message={failure.message}
             code={failure instanceof CampusDocsApiError ? failure.code : undefined}
             actionLabel="Retry" onAction={() => setRefresh(value => value + 1)} />
@@ -156,7 +156,7 @@ export function HomeOverview(props: Props) {
         </section>
         <div className="min-w-0 space-y-4">
           <section className={panel} aria-label="Due soon">
-            <h2 className="flex items-center gap-2 font-semibold"><Clock size={16} aria-hidden="true" />Due soon</h2>
+            <h2 className="flex items-center gap-2 text-sm font-semibold"><Clock size={16} aria-hidden="true" />Due soon</h2>
             {due.length ? <ul className="mt-2">
               {due.map(page => (
                 <li key={page.id}>
@@ -173,7 +173,7 @@ export function HomeOverview(props: Props) {
             </ul> : <p className="mt-2 text-sm text-[var(--text-secondary)]">Nothing due in the next 14 days. Set a due date from a page menu.</p>}
           </section>
           <section className={panel} aria-label="Calendar">
-            <h2 className="flex items-center gap-2 font-semibold"><CalendarDays size={16} aria-hidden="true" />Calendar</h2>
+            <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} aria-hidden="true" />Calendar</h2>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">{today.toLocaleDateString(undefined, { dateStyle: 'full' })}</p>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">Calendar events are coming soon.</p>
           </section>
