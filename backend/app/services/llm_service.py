@@ -47,6 +47,7 @@ class GeminiTransportResponse:
     text: str
     prompt_tokens: int
     completion_tokens: int
+    grounding_metadata: Any = None
 
 
 @dataclass
@@ -59,6 +60,7 @@ class GeminiAnswerResult:
     cached: bool = False
     citations_json: list[dict[str, Any]] | None = None
     insufficient_evidence: bool = False
+    grounding_metadata: Any = None
 
 
 class GeminiTransport(Protocol):
@@ -93,15 +95,19 @@ class GoogleGenAITransport:
         system_instruction: str,
         temperature: float,
         max_output_tokens: int,
+        use_google_search: bool = False,
     ) -> GeminiTransportResponse:
+        config_kwargs: dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": temperature,
+            "max_output_tokens": max_output_tokens,
+        }
+        if use_google_search:
+            config_kwargs["tools"] = [genai_types.Tool(google_search=genai_types.GoogleSearch())]
         response = self._client.models.generate_content(
             model=model_name,
             contents=user_prompt,
-            config=genai_types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=temperature,
-                max_output_tokens=max_output_tokens,
-            ),
+            config=genai_types.GenerateContentConfig(**config_kwargs),
         )
         usage = getattr(response, "usage_metadata", None)
         prompt_toks = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -118,10 +124,15 @@ class GoogleGenAITransport:
             )
         if comp_toks == 0:
             comp_toks = max(1, len(text) // 4)
+        grounding_metadata = None
+        candidates = getattr(response, "candidates", None) or []
+        if candidates:
+            grounding_metadata = getattr(candidates[0], "grounding_metadata", None)
         return GeminiTransportResponse(
             text=text,
             prompt_tokens=prompt_toks,
             completion_tokens=comp_toks,
+            grounding_metadata=grounding_metadata,
         )
 
 
@@ -413,13 +424,28 @@ class GeminiClient:
         cache_key: str | None = None,
         temperature: float = 0.1,
         max_output_tokens: int = 700,
+        use_google_search: bool = False,
+        model_override: str | None = None,
     ) -> GeminiAnswerResult:
+        primary_model = (model_override or self.primary_model).strip() or self.primary_model
+        def _invoke(model_id: str) -> GeminiTransportResponse:
+            kwargs: dict[str, Any] = {
+                "model_name": model_id,
+                "user_prompt": prompt,
+                "system_instruction": system_instruction,
+                "temperature": temperature,
+                "max_output_tokens": max_output_tokens,
+            }
+            if use_google_search:
+                kwargs["use_google_search"] = True
+            return self.transport(**kwargs)
+
         if db is not None and workspace_id is not None and cache_key:
             cached_msg = self.lookup_cached_message(db, workspace_id, cache_key)
             if cached_msg is not None:
                 return GeminiAnswerResult(
                     text=cached_msg.content,
-                    model_name=cached_msg.model_name or self.primary_model,
+                    model_name=cached_msg.model_name or primary_model,
                     prompt_tokens=0,
                     completion_tokens=0,
                     latency_ms=0,
@@ -438,20 +464,14 @@ class GeminiClient:
         for attempt in range(self.max_retries + 1):
             t0 = time.perf_counter()
             try:
-                resp = self.transport(
-                    model_name=self.primary_model,
-                    user_prompt=prompt,
-                    system_instruction=system_instruction,
-                    temperature=temperature,
-                    max_output_tokens=max_output_tokens,
-                )
+                resp = _invoke(primary_model)
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 self._record_usage(
                     db=db,
                     user_id=user_id,
                     workspace_id=workspace_id,
                     endpoint=endpoint,
-                    model_name=self.primary_model,
+                    model_name=primary_model,
                     status_code=200,
                     prompt_tokens=resp.prompt_tokens,
                     completion_tokens=resp.completion_tokens,
@@ -459,11 +479,12 @@ class GeminiClient:
                 )
                 return GeminiAnswerResult(
                     text=resp.text,
-                    model_name=self.primary_model,
+                    model_name=primary_model,
                     prompt_tokens=resp.prompt_tokens,
                     completion_tokens=resp.completion_tokens,
                     latency_ms=latency_ms,
                     cached=False,
+                    grounding_metadata=getattr(resp, "grounding_metadata", None),
                 )
             except AppError as exc:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -472,7 +493,7 @@ class GeminiClient:
                     user_id=user_id,
                     workspace_id=workspace_id,
                     endpoint=endpoint,
-                    model_name=self.primary_model,
+                    model_name=primary_model,
                     status_code=exc.status_code,
                     prompt_tokens=estimated_tokens,
                     completion_tokens=0,
@@ -488,7 +509,7 @@ class GeminiClient:
                     user_id=user_id,
                     workspace_id=workspace_id,
                     endpoint=endpoint,
-                    model_name=self.primary_model,
+                    model_name=primary_model,
                     status_code=status_code,
                     prompt_tokens=estimated_tokens,
                     completion_tokens=0,
@@ -526,17 +547,11 @@ class GeminiClient:
         if (
             self.enable_fallback
             and self.fallback_model
-            and self.fallback_model != self.primary_model
+            and self.fallback_model != primary_model
         ):
             t0 = time.perf_counter()
             try:
-                resp = self.transport(
-                    model_name=self.fallback_model,
-                    user_prompt=prompt,
-                    system_instruction=system_instruction,
-                    temperature=temperature,
-                    max_output_tokens=max_output_tokens,
-                )
+                resp = _invoke(self.fallback_model)
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 self._record_usage(
                     db=db,
@@ -556,6 +571,7 @@ class GeminiClient:
                     completion_tokens=resp.completion_tokens,
                     latency_ms=latency_ms,
                     cached=False,
+                    grounding_metadata=getattr(resp, "grounding_metadata", None),
                 )
             except AppError as exc:
                 latency_ms = int((time.perf_counter() - t0) * 1000)

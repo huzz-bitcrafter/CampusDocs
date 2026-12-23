@@ -4,8 +4,13 @@ import {
   type AudioOverviewPayload,
   type AudioVoices,
   type AuthResponse,
+  type ChatMode,
+  type ChatModelOption,
   type Conversation,
+  type ConversationUpdate,
   type DocumentErrorCode,
+  type GroundingStatus,
+  type WebCitation,
   type DocumentItem,
   type DocumentPageContent,
   type HealthStatus,
@@ -558,6 +563,162 @@ export const apiClient = {
             body: JSON.stringify(payload),
           }
         );
+  },
+
+  async listChatModels(workspaceId: string): Promise<ChatModelOption[]> {
+    if (USE_MOCK_API) {
+      return [
+        { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite — Primary (Fast)' },
+        { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
+      ];
+    }
+    return requestJson<ChatModelOption[]>(`/workspaces/${workspaceId}/conversations/models`);
+  },
+
+  async updateConversation(
+    workspaceId: string,
+    conversationId: string,
+    patch: ConversationUpdate
+  ): Promise<Conversation> {
+    if (USE_MOCK_API) {
+      return {
+        id: conversationId,
+        workspace_id: workspaceId,
+        title: patch.title ?? 'Conversation',
+        chat_mode: patch.chat_mode ?? 'hybrid',
+        model_name: patch.model_name ?? null,
+        chat_settings_json: patch.chat_settings_json,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+    }
+    return requestJson<Conversation>(
+      `/workspaces/${workspaceId}/conversations/${conversationId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    );
+  },
+
+  async setMessageFeedback(
+    workspaceId: string,
+    conversationId: string,
+    messageId: string,
+    helpful: 'up' | 'down' | null
+  ): Promise<Message> {
+    if (USE_MOCK_API) {
+      return {
+        id: messageId,
+        conversation_id: conversationId,
+        role: 'assistant',
+        input_mode: 'text',
+        content: '',
+        citations: [],
+        insufficient_evidence: false,
+        helpful,
+        created_at: new Date().toISOString(),
+      };
+    }
+    return requestJson<Message>(
+      `/workspaces/${workspaceId}/conversations/${conversationId}/messages/${messageId}/feedback`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ helpful }),
+      }
+    );
+  },
+
+  async streamQueryConversation(
+    workspaceId: string,
+    conversationId: string,
+    payload: QueryRequest,
+    handlers: {
+      onMeta?: (meta: { chat_mode: ChatMode; model_name: string; cached: boolean }) => void;
+      onToken?: (delta: string) => void;
+      onCitations?: (data: {
+        citations: Message['citations'];
+        web_citations: WebCitation[];
+        search_queries: string[];
+        grounding_status: GroundingStatus | null;
+      }) => void;
+      onDone?: (res: QueryResponse) => void;
+      onError?: (err: CampusDocsApiError) => void;
+    },
+    signal?: AbortSignal
+  ): Promise<QueryResponse | null> {
+    if (USE_MOCK_API) {
+      const res = await mockAdapter.queryConversation(workspaceId, conversationId, payload);
+      handlers.onMeta?.({
+        chat_mode: payload.chat_mode ?? 'hybrid',
+        model_name: 'mock-gemini',
+        cached: res.cached,
+      });
+      handlers.onToken?.(res.assistant_message.content);
+      handlers.onCitations?.({
+        citations: res.assistant_message.citations,
+        web_citations: res.assistant_message.web_citations ?? [],
+        search_queries: res.assistant_message.search_queries ?? [],
+        grounding_status: res.assistant_message.grounding_status ?? 'sources_only',
+      });
+      handlers.onDone?.(res);
+      return res;
+    }
+
+    const token = getAuthToken();
+    const res = await fetch(
+      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/query/stream`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal,
+      }
+    );
+    if (!res.ok || !res.body) {
+      const err = new CampusDocsApiError(
+        { code: 'GEMINI_UPSTREAM_ERROR', message: `Streaming failed (${res.status}).` },
+        res.status
+      );
+      handlers.onError?.(err);
+      throw err;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: QueryResponse | null = null;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() ?? '';
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        const evLine = lines.find((l) => l.startsWith('event:'));
+        const dataLine = lines.find((l) => l.startsWith('data:'));
+        if (!evLine || !dataLine) continue;
+        const eventName = evLine.slice(6).trim();
+        const data = JSON.parse(dataLine.slice(5).trim());
+        if (eventName === 'meta') handlers.onMeta?.(data);
+        else if (eventName === 'token') handlers.onToken?.(data.delta ?? '');
+        else if (eventName === 'citations') handlers.onCitations?.(data);
+        else if (eventName === 'done') {
+          finalResult = data as QueryResponse;
+          handlers.onDone?.(finalResult);
+        } else if (eventName === 'error') {
+          const err = new CampusDocsApiError(data, 502);
+          handlers.onError?.(err);
+          throw err;
+        }
+      }
+    }
+    return finalResult;
   },
 
   // Audio Overview & Explainer Videos (Phase 5 live endpoints)

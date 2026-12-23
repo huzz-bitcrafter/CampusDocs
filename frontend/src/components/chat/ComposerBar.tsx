@@ -1,13 +1,17 @@
 import { type FormEvent } from 'react';
 import {
+  BookOpen,
   Eraser,
+  Globe,
+  Layers,
   Loader2,
   Mic,
   MicOff,
   Send,
+  Sparkles,
   Square,
 } from 'lucide-react';
-import type { VoiceState } from '../../types/api';
+import type { ChatMode, ChatModelOption, VoiceState } from '../../types/api';
 
 interface ComposerBarProps {
   value: string;
@@ -21,7 +25,20 @@ interface ComposerBarProps {
   onToggleVoice: () => void;
   onStopSpeaking: () => void;
   disabled: boolean;
+  chatMode?: ChatMode;
+  onChatModeChange?: (mode: ChatMode) => void;
+  models?: ChatModelOption[];
+  selectedModel?: string;
+  onModelChange?: (modelId: string) => void;
+  onStopStreaming?: () => void;
 }
+
+const MODE_OPTIONS: Array<{ id: ChatMode; label: string; icon: typeof BookOpen }> = [
+  { id: 'sources', label: 'Sources', icon: BookOpen },
+  { id: 'hybrid', label: 'Hybrid', icon: Layers },
+  { id: 'web', label: 'Web', icon: Globe },
+  { id: 'general', label: 'General', icon: Sparkles },
+];
 
 export function ComposerBar({
   value,
@@ -35,6 +52,12 @@ export function ComposerBar({
   onToggleVoice,
   onStopSpeaking,
   disabled,
+  chatMode = 'sources',
+  onChatModeChange,
+  models,
+  selectedModel,
+  onModelChange,
+  onStopStreaming,
 }: ComposerBarProps) {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -102,6 +125,56 @@ export function ComposerBar({
             >
               Cancel
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Mode Selector + Model Picker Row (C-05) */}
+      {(onChatModeChange || (models && models.length > 0 && onModelChange)) && (
+        <div className="mb-2 flex items-center justify-between gap-2 flex-wrap">
+          {onChatModeChange && (
+            <div
+              role="radiogroup"
+              aria-label="Chat grounding mode"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5"
+            >
+              {MODE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = chatMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChatModeChange(opt.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[var(--accent-primary)] text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {models && models.length > 0 && onModelChange && (
+            <select
+              aria-label="Select Gemini model"
+              value={selectedModel || models[0].id}
+              onChange={(e) => onModelChange(e.target.value)}
+              className="text-[11px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] px-2.5 py-0.5 focus:outline-none focus:border-[var(--accent-primary)]"
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
           )}
         </div>
       )}
@@ -187,24 +260,36 @@ export function ComposerBar({
             )}
           </button>
 
-          {/* Send Button */}
-          <button
-            type="submit"
-            disabled={!value.trim() || isSubmitting || disabled}
-            aria-label="Send question"
-            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] disabled:bg-[var(--bg-surface-muted)] disabled:text-[var(--text-muted)]"
-          >
-            {isSubmitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-3.5 h-3.5" />
-            )}
-          </button>
+          {/* Send / Stop Streaming Button */}
+          {isSubmitting && onStopStreaming ? (
+            <button
+              type="button"
+              onClick={onStopStreaming}
+              aria-label="Stop generating"
+              title="Stop generating"
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-[var(--status-error)] text-white"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!value.trim() || isSubmitting || disabled}
+              aria-label="Send question"
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] disabled:bg-[var(--bg-surface-muted)] disabled:text-[var(--text-muted)]"
+            >
+              {isSubmitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
         </div>
       </form>
 
       <p className="text-[11px] text-[var(--text-muted)] text-center mt-2">
-        Answers strictly grounded in selected workspace sources. Always verify citations.
+        CampusDocs can make mistakes. Check cited pages, timestamps, and web links for important information.
       </p>
     </div>
   );

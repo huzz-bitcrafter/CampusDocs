@@ -17,6 +17,15 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.models import Document
+from app.services.chat_modes import (
+    ChatMode,
+    build_mode_system_instruction,
+    compute_mode_cache_key,
+    extract_web_citations,
+    normalize_chat_settings,
+    resolve_chat_model,
+    validate_web_and_doc_markers,
+)
 from app.services.embedding_service import EmbeddingService, get_shared_embedding_service
 from app.services.llm_service import (
     SYSTEM_GROUNDED_INSTRUCTION,
@@ -98,6 +107,11 @@ class RagQueryResult:
     query_cache_key: str
     best_similarity: float
     stripped_markers: list[int] = field(default_factory=list)
+    chat_mode: str = "sources"
+    grounding_status: str | None = None
+    web_citations: list[dict[str, Any]] = field(default_factory=list)
+    search_queries: list[str] = field(default_factory=list)
+    mentioned_doc_ids: list[str] = field(default_factory=list)
 
 
 def _normalize_grouped_citations(text: str) -> str:
@@ -277,6 +291,296 @@ class RagService:
                 status_code=400,
             )
         return list(docs)
+
+    def _get_active_documents_optional(self, db: Session, workspace_id: uuid.UUID) -> list[Document]:
+        return list(
+            db.scalars(
+                select(Document)
+                .where(
+                    Document.workspace_id == workspace_id,
+                    Document.status.in_(ACTIVE_DOCUMENT_STATUSES),
+                    Document.is_selected.is_(True),
+                )
+                .order_by(Document.created_at.asc())
+            ).all()
+        )
+
+    def answer_query_with_mode(
+        self,
+        db: Session,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        question: str,
+        *,
+        chat_mode: ChatMode = "sources",
+        model_name: str | None = None,
+        chat_settings: dict[str, Any] | None = None,
+        mentioned_document_ids: list[uuid.UUID] | None = None,
+        source_ranges: dict[str, dict[str, Any]] | None = None,
+        quiz_context: dict[str, Any] | None = None,
+        history: list[dict[str, str]] | None = None,
+        history_loader: Callable[[], list[dict[str, str]]] | None = None,
+        selected_context: dict[str, Any] | None = None,
+        endpoint: str = "/query",
+    ) -> RagQueryResult:
+        """Execute chat query across all four modes: sources, web, hybrid, general."""
+        resolved_model = resolve_chat_model(model_name, self.settings)
+        normalized_settings = normalize_chat_settings(chat_settings)
+        mentioned_strs = [str(mid) for mid in (mentioned_document_ids or [])]
+
+        if chat_mode == "sources" and model_name is None and not chat_settings and not mentioned_document_ids and not source_ranges and not quiz_context:
+            # Preserve exact existing cache/behavior for legacy strict-RAG callers.
+            res = self.answer_query(
+                db=db,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                question=question,
+                history=history,
+                history_loader=history_loader,
+                selected_context=selected_context,
+                endpoint=endpoint,
+            )
+            res.chat_mode = "sources"
+            res.grounding_status = None if res.insufficient_evidence else "sources_only"
+            return res
+
+        if chat_mode == "sources":
+            active_docs = self._get_active_documents(db, workspace_id)
+        else:
+            active_docs = self._get_active_documents_optional(db, workspace_id)
+
+        # Restrict to @mentioned sources within the workspace's active docs when supplied.
+        if mentioned_document_ids:
+            allowed_set = set(mentioned_document_ids)
+            active_docs = [d for d in active_docs if d.id in allowed_set]
+            if chat_mode == "sources" and not active_docs:
+                raise AppError(
+                    code="NO_ACTIVE_SOURCES",
+                    message="None of the mentioned sources are active in this workspace.",
+                    status_code=400,
+                )
+
+        doc_signatures = [source_signature(d) for d in active_docs]
+        cache_key = compute_mode_cache_key(
+            workspace_id=workspace_id,
+            chat_mode=chat_mode,
+            model_name=resolved_model,
+            active_doc_signatures=doc_signatures,
+            question=question,
+            selected_context=selected_context,
+            chat_settings=normalized_settings,
+            mentioned_doc_ids=mentioned_strs,
+            source_ranges=source_ranges,
+        )
+        store_key = str(self.vector_service.persist_dir.resolve())
+
+        # Check DB cache (mode-aware) before hitting embeddings or Gemini.
+        cached_msg = (
+            self.llm_client.lookup_cached_message(db, workspace_id, cache_key)
+            if self.llm_client is not None
+            else GeminiClient(self.settings, transport=lambda *a, **kw: None).lookup_cached_message(  # type: ignore[arg-type,return-value]
+                db, workspace_id, cache_key
+            )
+        )
+        if cached_msg is not None:
+            return RagQueryResult(
+                answer=cached_msg.content,
+                citations=list(cached_msg.citations_json or []),
+                insufficient_evidence=bool(cached_msg.insufficient_evidence),
+                cached=True,
+                model_name=cached_msg.model_name or resolved_model,
+                prompt_tokens=0,
+                completion_tokens=0,
+                query_cache_key=cache_key,
+                best_similarity=1.0,
+                chat_mode=chat_mode,
+                grounding_status=cached_msg.grounding_status,
+                web_citations=list(cached_msg.web_citations_json or []),
+                search_queries=list(cached_msg.search_queries_json or []),
+                mentioned_doc_ids=list(cached_msg.mentioned_doc_ids_json or []),
+            )
+
+        resolved_history = history if history is not None else (history_loader() if history_loader else None)
+        hits: list[dict[str, Any]] = []
+        best_similarity = 0.0
+
+        if chat_mode in ("sources", "hybrid") and active_docs:
+            is_overview = _is_overview_query(question) and not (
+                selected_context and selected_context.get("excerpt")
+            )
+            retrieval_query = question.strip()
+            if selected_context and selected_context.get("excerpt"):
+                retrieval_query = f"{retrieval_query} {str(selected_context['excerpt']).strip()}".strip()
+            elif is_overview:
+                doc_hints = _doc_stem_keywords(active_docs)
+                retrieval_query = f"{retrieval_query} {doc_hints} formulas definitions equations theorems concepts".strip()
+
+            q_embedding = self.embedding_service.embed_query(retrieval_query)
+            opts = retrieval_options(active_docs)
+            if source_ranges:
+                merged_ranges = dict(opts.get("source_ranges") or {})
+                merged_ranges.update(source_ranges)
+                opts["source_ranges"] = merged_ranges
+            hits = self.vector_service.query_workspace(
+                workspace_id=workspace_id,
+                active_document_ids=[d.id for d in active_docs],
+                query_embedding=q_embedding,
+                top_k=DEFAULT_TOP_K,
+                **opts,
+            )
+            best_similarity = float(hits[0]["similarity"]) if hits else 0.0
+            if chat_mode == "sources" and (not hits or (best_similarity < self.settings.MIN_SIMILARITY_THRESHOLD and not is_overview)):
+                return RagQueryResult(
+                    answer=INSUFFICIENT_EVIDENCE_MESSAGE,
+                    citations=[],
+                    insufficient_evidence=True,
+                    cached=False,
+                    model_name="precheck-bypass",
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    query_cache_key=cache_key,
+                    best_similarity=best_similarity,
+                    chat_mode="sources",
+                    grounding_status=None,
+                    mentioned_doc_ids=mentioned_strs,
+                )
+
+        # Build prompt per mode.
+        capped_chunks: list[dict[str, Any]] = []
+        if chat_mode in ("sources", "hybrid") and hits:
+            prompt, capped_chunks = build_grounded_prompt(
+                question=question,
+                chunks=hits,
+                history=resolved_history,
+                selected_context=selected_context,
+                max_context_chars=self.settings.MAX_CONTEXT_CHARS,
+                max_history_turns=self.settings.MAX_HISTORY_TURNS,
+            )
+        else:
+            history_lines: list[str] = []
+            for turn in (resolved_history or [])[-self.settings.MAX_HISTORY_TURNS:]:
+                role = str(turn.get("role", "user")).upper()
+                content = str(turn.get("content", "")).strip()[:600]
+                if content:
+                    history_lines.append(f"{role}: {content}")
+            history_block = ("Recent conversation context:\n" + "\n".join(history_lines) + "\n\n") if history_lines else ""
+            prompt = f"{history_block}Question: {question.strip()}"
+
+        system_instruction = build_mode_system_instruction(
+            mode=chat_mode,
+            chat_settings=normalized_settings,
+            quiz_context=quiz_context,
+        )
+        if selected_context and selected_context.get("action") in _ACTION_INSTRUCTIONS:
+            system_instruction = f"{system_instruction} {_ACTION_INSTRUCTIONS[str(selected_context['action'])]}"
+
+        use_search = chat_mode in ("web", "hybrid")
+        tagged_endpoint = f"{endpoint}:{chat_mode}" if chat_mode != "sources" else endpoint
+
+        llm_client = self._get_llm_client()
+        llm_res = llm_client.generate_grounded_answer(
+            prompt,
+            system_instruction=system_instruction,
+            db=db,
+            user_id=user_id,
+            workspace_id=workspace_id,
+            endpoint=tagged_endpoint,
+            cache_key=None,
+            use_google_search=use_search,
+            model_override=resolved_model,
+            temperature=0.1 if chat_mode == "sources" else 0.3,
+            max_output_tokens=1024 if normalized_settings["length"] == "longer" else 700,
+        )
+
+        # Extract & validate web grounding metadata.
+        raw_web_cites, search_queries = extract_web_citations(llm_res.grounding_metadata) if use_search else ([], [])
+        doc_citations: list[dict[str, Any]] = []
+        insuff = False
+        stripped: list[int] = []
+        final_text = llm_res.text
+
+        if chat_mode == "sources":
+            validated = self.citation_validator.validate(final_text, capped_chunks, require_citations=True)
+            final_text = validated.answer
+            doc_citations = validated.citations
+            insuff = validated.insufficient_evidence
+            stripped = validated.stripped_markers
+            final_text, _, _ = validate_web_and_doc_markers(final_text, "sources", [])
+            grounding_status = None if insuff else "sources_only"
+        elif chat_mode == "web":
+            final_text, web_citations, _ = validate_web_and_doc_markers(final_text, "web", raw_web_cites)
+            grounding_status = "web_only" if web_citations else "web_no_results"
+            return RagQueryResult(
+                answer=final_text,
+                citations=[],
+                insufficient_evidence=False,
+                cached=False,
+                model_name=llm_res.model_name,
+                prompt_tokens=llm_res.prompt_tokens,
+                completion_tokens=llm_res.completion_tokens,
+                query_cache_key=cache_key,
+                best_similarity=0.0,
+                chat_mode="web",
+                grounding_status=grounding_status,
+                web_citations=web_citations,
+                search_queries=search_queries,
+                mentioned_doc_ids=mentioned_strs,
+            )
+        elif chat_mode == "hybrid":
+            if capped_chunks:
+                validated = self.citation_validator.validate(final_text, capped_chunks, require_citations=False)
+                if not validated.insufficient_evidence:
+                    final_text = validated.answer
+                    doc_citations = validated.citations
+                    stripped = validated.stripped_markers
+            final_text, web_citations, _ = validate_web_and_doc_markers(final_text, "hybrid", raw_web_cites)
+            if doc_citations and web_citations:
+                grounding_status = "sources_and_web"
+            elif doc_citations:
+                grounding_status = "sources_only"
+            elif web_citations:
+                grounding_status = "web_only"
+            else:
+                grounding_status = "general_fallback"
+            return RagQueryResult(
+                answer=final_text,
+                citations=doc_citations,
+                insufficient_evidence=False,
+                cached=False,
+                model_name=llm_res.model_name,
+                prompt_tokens=llm_res.prompt_tokens,
+                completion_tokens=llm_res.completion_tokens,
+                query_cache_key=cache_key,
+                best_similarity=best_similarity,
+                stripped_markers=stripped,
+                chat_mode="hybrid",
+                grounding_status=grounding_status,
+                web_citations=web_citations,
+                search_queries=search_queries,
+                mentioned_doc_ids=mentioned_strs,
+            )
+        else:
+            # General conversational mode
+            final_text, _, _ = validate_web_and_doc_markers(final_text, "general", [])
+            grounding_status = "general_fallback"
+
+        return RagQueryResult(
+            answer=final_text,
+            citations=doc_citations,
+            insufficient_evidence=insuff,
+            cached=False,
+            model_name=llm_res.model_name,
+            prompt_tokens=llm_res.prompt_tokens,
+            completion_tokens=llm_res.completion_tokens,
+            query_cache_key=cache_key,
+            best_similarity=best_similarity,
+            stripped_markers=stripped,
+            chat_mode=chat_mode,
+            grounding_status=grounding_status,
+            web_citations=[],
+            search_queries=[],
+            mentioned_doc_ids=mentioned_strs,
+        )
 
     def answer_query(
         self,
