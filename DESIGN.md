@@ -40,6 +40,8 @@
 - **Focus:** `2px solid var(--accent-primary)` with `2px` offset on all interactive controls.
 
 ## 3. C-15 Phased Upgrade Checklist
+The deep improvement pass uses static primitives from `frontend/src/styles/ui-primitives.css`. Page padding scales from 16 to 40 px. Section gaps use 24 px, controls have a 40 px minimum height and 10 px corners, and panels use 16 px corners. Content is capped at 78 rem. Focus uses a visible outline with a 3 px offset. All surfaces and text resolve through the existing light/dark palette above. No new motion is introduced during the token phase.
+
 - [x] **Phase 1 — Audit & Unslop First:** Contrast audit (`--text-muted` light, `--citation-text` dark) + `prefers-reduced-motion` safety base.
 - [x] **Phase 2 — Foundation & Style Direction:** `DESIGN.md` token contract locked.
 - [x] **Phase 3 — Static UI Components:** `StudyToolsDrawer` wired to C-06–C-10 live APIs with static tokens (zero premature motion wrappers).
