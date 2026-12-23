@@ -299,6 +299,32 @@ class MediaArtifact(Base):
     workspace: Mapped[Workspace] = relationship(back_populates="media_artifacts")
 
 
+class StudyNote(Base):
+    __tablename__ = "study_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    note_kind: Mapped[str] = mapped_column(String(24), nullable=False, default="note", server_default="note")
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    blocks_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list, server_default="[]")
+    markdown_mirror: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    citations_json: Mapped[list[dict[str, Any]]] = mapped_column(JsonDictType, nullable=False, default=list, server_default="[]")
+    generation_config_json: Mapped[dict[str, Any]] = mapped_column(JsonDictType, nullable=False, default=dict, server_default="{}")
+    version_group_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), index=True, nullable=True)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="ready", server_default="ready")
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    indexed_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
 class ApiUsageLog(Base):
     __tablename__ = "api_usage_logs"
 
