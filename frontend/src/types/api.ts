@@ -178,10 +178,48 @@ export interface DocumentPageContent {
   paragraphs: AcademicPageParagraph[];
 }
 
+export type ChatMode = 'sources' | 'web' | 'hybrid' | 'general';
+
+export type GroundingStatus =
+  | 'sources_only'
+  | 'web_only'
+  | 'sources_and_web'
+  | 'general_fallback'
+  | 'web_no_results';
+
+export interface ChatModelOption {
+  id: string;
+  label: string;
+}
+
+export interface ChatSettings {
+  role: 'default' | 'learning_guide' | 'concise_tutor' | 'custom';
+  length: 'default' | 'shorter' | 'longer';
+  custom_instructions: string;
+}
+
+export interface WebCitation {
+  index: number;
+  title: string;
+  url: string;
+  domain: string;
+  snippet: string;
+}
+
+export interface ConversationUpdate {
+  title?: string;
+  chat_mode?: ChatMode;
+  model_name?: string | null;
+  chat_settings_json?: ChatSettings;
+}
+
 export interface Conversation {
   id: string;
   workspace_id: string;
   title: string;
+  chat_mode?: ChatMode;
+  model_name?: string | null;
+  chat_settings_json?: ChatSettings;
   created_at: string;
   updated_at: string;
 }
@@ -205,8 +243,14 @@ export interface Message {
   conversation_id: string;
   role: 'user' | 'assistant';
   input_mode: 'text' | 'voice';
+  chat_mode?: ChatMode;
+  grounding_status?: GroundingStatus | null;
   content: string;
   citations: Citation[];
+  web_citations?: WebCitation[];
+  search_queries?: string[];
+  mentioned_doc_ids?: string[];
+  model_name?: string | null;
   insufficient_evidence: boolean;
   cached?: boolean;
   helpful?: 'up' | 'down' | null;
@@ -226,6 +270,11 @@ export interface QueryRequest {
   question: string;
   input_mode: 'text' | 'voice';
   selected_context?: QuerySelectedContext;
+  chat_mode?: ChatMode;
+  model_name?: string | null;
+  chat_settings?: ChatSettings;
+  mentioned_document_ids?: string[];
+  source_ranges?: Record<string, SourceRange>;
 }
 
 export interface QueryResponse {

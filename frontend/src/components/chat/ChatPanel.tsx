@@ -3,17 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  ExternalLink,
   FileText,
   Film,
   Loader2,
   Mic,
+  Search,
   ShieldAlert,
   ThumbsDown,
   ThumbsUp,
   User as UserIcon,
   Volume2,
 } from 'lucide-react';
-import type { Citation, Message, VoiceState, Workspace } from '../../types/api';
+import type { ChatMode, ChatModelOption, Citation, Message, VoiceState, Workspace } from '../../types/api';
+import { formatModeBadge, isSafeWebUrl } from '../../utils/chatFormatting';
 import { parseCitationSegments, splitBoldMarkdownRuns } from '../../utils/ragLogic';
 import { BrandLogo } from '../common/BrandLogo';
 import { EmptyState } from '../common/EmptyState';
@@ -44,6 +47,13 @@ interface ChatPanelProps {
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
   onCopySuccess: (msg: string) => void;
+  chatMode?: ChatMode;
+  onChatModeChange?: (mode: ChatMode) => void;
+  models?: ChatModelOption[];
+  selectedModel?: string;
+  onModelChange?: (modelId: string) => void;
+  onStopStreaming?: () => void;
+  onRetryHybrid?: (question: string) => void;
 }
 
 const STARTER_PROMPTS_BY_CODE: Record<string, string[]> = {
@@ -92,6 +102,13 @@ export function ChatPanel({
   rateLimitBanner,
   onDismissRateLimit,
   onCopySuccess,
+  chatMode,
+  onChatModeChange,
+  models,
+  selectedModel,
+  onModelChange,
+  onStopStreaming,
+  onRetryHybrid,
 }: ChatPanelProps) {
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -251,6 +268,32 @@ export function ChatPanel({
                         boxShadow: 'var(--shadow-card)',
                       }}
                     >
+                      {/* Mode & Grounding Breakdown Pill (C-05) */}
+                      {(msg.chat_mode || msg.grounding_status) && (
+                        <div className="mb-2 flex items-center gap-2 flex-wrap">
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--accent-soft)',
+                              color: 'var(--accent-primary)',
+                            }}
+                          >
+                            {formatModeBadge(
+                              msg.chat_mode,
+                              msg.grounding_status,
+                              msg.citations.length,
+                              msg.web_citations?.length ?? 0
+                            )}
+                          </span>
+                          {msg.search_queries && msg.search_queries.length > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
+                              <Search className="w-3 h-3" />
+                              Searched: {msg.search_queries.slice(0, 2).join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       <div className="text-[13.5px] leading-[1.68] text-[var(--text-primary)] whitespace-pre-line">
                         {segments.map((seg, i) => {
                           if (seg.type === 'citation' && seg.citationIndex !== undefined) {
@@ -309,6 +352,51 @@ export function ChatPanel({
                               </span>
                             </button>
                           ))}
+                        </div>
+                      )}
+
+                      {/* Grounded Web Citation Pills (C-05) */}
+                      {msg.web_citations && msg.web_citations.filter((w) => isSafeWebUrl(w.url)).length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-1.5">
+                          {msg.web_citations
+                            .filter((w) => isSafeWebUrl(w.url))
+                            .map((wc) => (
+                              <a
+                                key={`${msg.id}-w-${wc.index}`}
+                                href={wc.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] text-[11.5px] text-[var(--text-primary)] transition-colors"
+                              >
+                                <span className="font-mono-code font-bold text-[10.5px] text-[var(--accent-primary)]">
+                                  [W{wc.index}]
+                                </span>
+                                <span className="font-medium truncate max-w-[160px]">{wc.title}</span>
+                                <span className="text-[10.5px] text-[var(--text-muted)] truncate max-w-[100px]">
+                                  · {wc.domain}
+                                </span>
+                                <ExternalLink className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                              </a>
+                            ))}
+                        </div>
+                      )}
+
+                      {/* 1-click Hybrid Retry on Insufficient Evidence (C-05) */}
+                      {msg.insufficient_evidence && onRetryHybrid && (
+                        <div className="mt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const prevUser = [...messages]
+                                .slice(0, messages.findIndex((m) => m.id === msg.id))
+                                .reverse()
+                                .find((m) => m.role === 'user');
+                              if (prevUser) onRetryHybrid(prevUser.content);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)] hover:opacity-90"
+                          >
+                            Retry in Hybrid mode (Sources + Web)
+                          </button>
                         </div>
                       )}
 
@@ -440,7 +528,13 @@ export function ChatPanel({
         interimTranscript={interimTranscript}
         onToggleVoice={onToggleVoice}
         onStopSpeaking={audioPlayer.stop}
-        disabled={activeSourceCount === 0}
+        disabled={activeSourceCount === 0 && chatMode === 'sources'}
+        chatMode={chatMode}
+        onChatModeChange={onChatModeChange}
+        models={models}
+        selectedModel={selectedModel}
+        onModelChange={onModelChange}
+        onStopStreaming={onStopStreaming}
       />
     </main>
   );
