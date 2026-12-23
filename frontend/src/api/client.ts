@@ -28,7 +28,12 @@ import {
   type ProfilePatch,
   type HomeSummary,
   type SourcePatch,
+  type SourceRange,
   type SourceSegment,
+  type StudyNote,
+  type StudyNoteCreate,
+  type StudyNoteUpdate,
+  type SummaryGenerateRequest,
   type LibraryFile,
   type FileFilters,
 } from '../types/api';
@@ -719,6 +724,79 @@ export const apiClient = {
       }
     }
     return finalResult;
+  },
+
+  // Persistent Notes & Summaries (C-06)
+  async listNotes(workspaceId: string, kind?: string): Promise<StudyNote[]> {
+    if (USE_MOCK_API) return [];
+    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    return requestJson<StudyNote[]>(`/workspaces/${workspaceId}/notes${qs}`);
+  },
+
+  async createNote(workspaceId: string, payload: StudyNoteCreate): Promise<StudyNote> {
+    if (USE_MOCK_API) {
+      const now = new Date().toISOString();
+      return {
+        id: `note-${Date.now()}`,
+        workspace_id: workspaceId,
+        note_kind: payload.note_kind ?? 'note',
+        title: payload.title,
+        blocks_json: payload.blocks_json ?? [],
+        markdown_mirror: payload.markdown ?? '',
+        citations_json: payload.citations_json ?? [],
+        generation_config_json: {},
+        version_group_id: null,
+        version_number: 1,
+        status: 'ready',
+        error_message: null,
+        indexed_document_id: null,
+        created_at: now,
+        updated_at: now,
+      };
+    }
+    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getNote(workspaceId: string, noteId: string): Promise<StudyNote> {
+    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`);
+  },
+
+  async updateNote(workspaceId: string, noteId: string, patch: StudyNoteUpdate): Promise<StudyNote> {
+    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async deleteNote(workspaceId: string, noteId: string): Promise<void> {
+    if (USE_MOCK_API) return;
+    return requestJson<void>(`/workspaces/${workspaceId}/notes/${noteId}`, { method: 'DELETE' });
+  },
+
+  async setNoteIndexed(workspaceId: string, noteId: string, enabled: boolean): Promise<StudyNote> {
+    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}/index-as-source`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
+  async exportNoteMarkdown(workspaceId: string, noteId: string): Promise<string> {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/workspaces/${workspaceId}/notes/${noteId}/export/markdown`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error('Could not export note.');
+    return res.text();
+  },
+
+  async generateSummary(workspaceId: string, payload: SummaryGenerateRequest): Promise<StudyNote> {
+    return requestJson<StudyNote>(`/workspaces/${workspaceId}/summaries/generate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   // Audio Overview & Explainer Videos (Phase 5 live endpoints)

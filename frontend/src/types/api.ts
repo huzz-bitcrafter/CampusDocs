@@ -306,6 +306,72 @@ export interface AudioOverviewPayload {
   created_at: string;
 }
 
+export type NoteKind = 'note' | 'summary' | 'study_guide' | 'briefing_doc' | 'faq';
+export type SummaryLengthPreset = 'brief' | 'standard' | 'detailed' | 'custom';
+
+export interface NoteBlock {
+  id?: string;
+  type:
+    | 'paragraph'
+    | 'h1'
+    | 'h2'
+    | 'h3'
+    | 'bullet'
+    | 'todo'
+    | 'callout'
+    | 'quote'
+    | 'table'
+    | 'divider'
+    | 'accordion'
+    | 'toc'
+    | 'source_ref';
+  text?: string;
+  title?: string;
+  checked?: boolean;
+  rows?: string[][];
+}
+
+export interface StudyNote {
+  id: string;
+  workspace_id: string;
+  note_kind: NoteKind;
+  title: string;
+  blocks_json: NoteBlock[];
+  markdown_mirror: string;
+  citations_json: Citation[];
+  generation_config_json: Record<string, unknown>;
+  version_group_id: string | null;
+  version_number: number;
+  status: 'generating' | 'ready' | 'failed';
+  error_message: string | null;
+  indexed_document_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyNoteCreate {
+  title: string;
+  note_kind?: NoteKind;
+  blocks_json?: NoteBlock[];
+  markdown?: string;
+  citations_json?: Citation[];
+}
+
+export interface StudyNoteUpdate {
+  title?: string;
+  blocks_json?: NoteBlock[];
+  markdown?: string;
+}
+
+export interface SummaryGenerateRequest {
+  title?: string;
+  length_preset?: SummaryLengthPreset;
+  custom_words?: number;
+  focus?: string;
+  source_ranges?: Record<string, SourceRange>;
+  version_group_id?: string;
+}
+
 export type MediaArtifactStatus = 'pending' | 'generating' | 'ready' | 'failed';
 export type VideoPipelineStep = 'storyboard' | 'slides' | 'narration' | 'ffmpeg_mp4' | 'done';
 
