@@ -1006,7 +1006,7 @@ export default function App() {
           closeStudy={activeView === 'study' ? closeStudy : undefined}
           renderStudy={activeView === 'study' ? chat => (
             <StudyToolsDrawer key={[activeWorkspace.id, studyTarget.tab, studyTarget.id, studyTarget.cardId].join(':')}
-              initialTab={studyTarget.tab} initialItemId={studyTarget.id} initialCardId={studyTarget.cardId}
+              workspaceName={activeWorkspace.name} initialTab={studyTarget.tab} initialItemId={studyTarget.id} initialCardId={studyTarget.cardId}
               chat={chat} onNavigate={hit => void openSearchResult(hit).catch(reportError)}
               workspaceId={activeWorkspace.id} open onClose={closeStudy} onNotify={addToast} />
           ) : undefined}

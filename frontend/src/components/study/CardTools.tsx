@@ -115,12 +115,19 @@ export function CardTools({
               </div>
             ))}
           </div>
-          <div className="mt-4 flex gap-1 flex-wrap" aria-label="Review activity">
+          <div role="group" className="mt-4 flex gap-1 flex-wrap" aria-label="Review activity">
+            {!Object.keys(stats.heatmap).length && (
+              <p className="text-xs text-[var(--text-secondary)]">
+                Rate a card to start your review history.
+              </p>
+            )}
             {Object.entries(stats.heatmap)
               .slice(-42)
               .map(([day, total]) => (
                 <span
                   key={day}
+                  role="img"
+                  aria-label={day + ' · ' + total + ' reviews'}
                   title={day + ': ' + total + ' reviews'}
                   className={
                     'size-3 rounded-sm ' + (total ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tile)]')

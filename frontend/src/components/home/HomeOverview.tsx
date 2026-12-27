@@ -187,7 +187,7 @@ export function HomeOverview(props: Props) {
           <section className={panel} aria-label="Calendar">
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} aria-hidden="true" />Calendar</h2>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">{today.toLocaleDateString(undefined, { dateStyle: 'full' })}</p>
-            <div className="mt-3 flex gap-1" aria-label="This week">{Array.from({length:7},(_,index)=>{
+            <div className="mt-3 flex gap-1" role="group" aria-label="Next seven days">{Array.from({length:7},(_,index)=>{
               const date=new Date(now); date.setDate(date.getDate()+index);
               return <span key={index} className={'flex-1 rounded-lg py-2 text-center text-xs '+(index===0?'bg-[var(--accent-soft)] text-[var(--accent-sky)]':'text-[var(--text-muted)]')}>
                 <span className="block">{date.toLocaleDateString(undefined,{weekday:'narrow'})}</span><strong className="mt-1 block tabular-nums">{date.getDate()}</strong>

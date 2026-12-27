@@ -11,6 +11,7 @@ export function QuizTools({
   active: boolean;
   initialId?: string;
 }) {
+  const [confirmation, setConfirmation] = useState('');
   const [rows, setRows] = useState<Quiz[]>([]),
     [selected, setSelected] = useState<Quiz>(),
     [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -53,6 +54,7 @@ export function QuizTools({
       apiClient.listQuizQuestions(wid, quiz.id),
       apiClient.startQuizAttempt(wid, quiz.id),
     ]);
+    setConfirmation('');
     setSelected(quiz);
     setQuestions(items);
     setAttempt(started);
@@ -240,7 +242,7 @@ export function QuizTools({
                     onClick={() =>
                       void run(async () => {
                         const saved = await apiClient.saveMissedFlashcards(wid, result.id);
-                        setError(saved.saved_count + ' questions saved in Quiz Mistakes.');
+                        setConfirmation(saved.saved_count + ' questions saved in Quiz Mistakes.');
                       })
                     }
                   >
@@ -251,6 +253,11 @@ export function QuizTools({
             </div>
           )}
         </section>
+      )}
+      {confirmation && (
+        <p role="status" className="text-sm text-[var(--status-success)]">
+          {confirmation}
+        </p>
       )}
       {error && (
         <p role="alert" className="text-sm text-[var(--status-error)]">

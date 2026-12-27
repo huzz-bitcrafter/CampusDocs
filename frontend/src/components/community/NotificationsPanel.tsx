@@ -54,11 +54,11 @@ export function NotificationsPanel({
         <Failure error={error} retry={() => setRefresh((n) => n + 1)} />
         {loading ? (
           <p role="status">Loading notifications…</p>
-        ) : !items.length ? (
+        ) : error ? null : !items.length ? (
           <div className="ui-empty">
             <Bell className="mx-auto mb-3" />
-            <p>You're all caught up.</p>
-            <p>New updates will appear here.</p>
+            <p>No new notifications</p>
+            <p>Return here for page and channel updates.</p>
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">

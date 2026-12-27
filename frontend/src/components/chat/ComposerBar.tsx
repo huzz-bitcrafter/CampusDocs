@@ -1,3 +1,4 @@
+import { chatPrompts } from './ChatOptions';
 import { type FormEvent } from 'react';
 import {
   BookOpen,
@@ -135,6 +136,15 @@ export function ComposerBar({
           {onChatModeChange && (
             <div
               role="radiogroup"
+              onKeyDown={event => {
+                const keys = ['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'];
+                const i=keys.indexOf(event.key);
+                if(i<0) return;
+                event.preventDefault();
+                const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+                const next=radios[(radios.indexOf(event.target as HTMLButtonElement)+(i<2?-1:1)+radios.length)%radios.length];
+                next.focus(); next.click();
+              }}
               aria-label="Chat grounding mode"
               className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5"
             >
@@ -146,7 +156,7 @@ export function ComposerBar({
                     key={opt.id}
                     type="button"
                     role="radio"
-                    aria-checked={active}
+                    aria-checked={active} tabIndex={active ? 0 : -1}
                     onClick={() => onChatModeChange(opt.id)}
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
                       active
@@ -199,9 +209,9 @@ export function ComposerBar({
             placeholder={
               voiceState === 'thinking'
                 ? 'Searching workspace sources…'
-                : 'Ask any question about your workspace sources...'
+                : chatPrompts[chatMode]
             }
-            aria-label="Ask any question about your workspace sources"
+            aria-label={chatPrompts[chatMode]}
             disabled={isSubmitting}
             className="flex-1 min-w-0 bg-transparent text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none py-1"
           />
