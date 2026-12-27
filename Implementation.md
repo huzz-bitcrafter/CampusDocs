@@ -136,7 +136,7 @@ Per Prompt 3's frozen-UI constraint, **zero UI components, pages, hooks, or `typ
 
 Scanned `C:\Users\User\Downloads\campusdocs\src` via `/reverse-engineer-anything` (`analyze_javascript_application`: `47` JS/TS files, `57,851` AST nodes) and aligned the live database & ChromaDB via [scripts/seed_demo_workspaces.py](file:///c:/Users/User/Desktop/3skills%20Projects/3skill%20Project%201/CampusDocs/scripts/seed_demo_workspaces.py) (zero committed binaries/hardcoded answers per `Rules.md §6`):
 
-- **Live Demo Account Preserved (`t2_auth_941723@campus.edu`):**
+- **Live Demo Account Preserved (`qa-user@example.invalid`):**
   - **Default (`1`):** `General Coursework` (`STUDY101`, `scroll`) — `3` PDFs (`CampusDocs_Formulas_and_Definitions.pdf`, `CampusDocs_Development_Roadmap_Guide.pdf`, `CampusDocs_Project_Progress_Report.pdf`) + `1` grounded chat (`5` citations).
   - **Featured (`4`, `is_featured=True`):**
     1. `Computer Networks & TCP/IP Reference Pack` (`CS302`, `scroll`, `ECE Dept · Prof. Nair`, `networks`, linked → `CS302`) — `2` PDFs
