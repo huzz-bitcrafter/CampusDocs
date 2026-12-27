@@ -161,25 +161,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes citationPulse {
-  0% {
-    background-color: var(--pdf-highlight);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--pdf-highlight) 65%, transparent);
-  }
-  50% {
-    background-color: color-mix(in srgb, var(--pdf-highlight) 85%, transparent);
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--pdf-highlight) 25%, transparent);
-  }
-  100% {
-    background-color: var(--pdf-highlight);
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
 .pdf-citation-highlight {
   background-color: var(--pdf-highlight);
   border-radius: 6px;
-  animation: citationPulse 1.3s ease-out 2;
+  outline: 2px solid var(--pdf-highlight);
+  outline-offset: 2px;
 }
 
 .dark .pdf-citation-highlight h2,
@@ -201,20 +187,19 @@
   color: #E3E3E3;
 }
 
-@keyframes voiceRing {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-info) 55%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--status-info) 0%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-info) 0%, transparent);
-  }
+.voice-listening-ring { position: relative; }
+.voice-listening-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid var(--status-info);
+  border-radius: inherit;
+  animation: voiceRing 1.4s ease-out infinite;
 }
-
-.voice-listening-ring {
-  animation: voiceRing 1.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+@keyframes voiceRing {
+  from { opacity: 0.8; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.45); }
 }
 
 @keyframes eqBounce {
@@ -280,19 +265,37 @@
   animation: panelEnter 160ms ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+/* The grid belongs to the drawing surface, below every selectable note. */
+.canvas-surface {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-muted) 26%, transparent) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+@keyframes studyReveal {
+  from { opacity: 0.5; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-sheet {
+    transform: translate(var(--sheet-x, 0px), var(--sheet-y, 0px));
+    transition: transform 150ms ease-out;
   }
-  .panel-enter,
-  .pdf-citation-highlight,
-  .voice-listening-ring,
-  .eq-bar-1,
-  .eq-bar-2,
-  .eq-bar-3 {
-    animation: none;
+  .study-tools[open] { animation: panelEnter 160ms ease-out; }
+  .study-tools [role="tabpanel"]:not([hidden]), .ui-page > header, .ui-dialog {
+    animation: studyReveal 140ms ease-out;
+  }
+  .ui-glyph, .ui-button { transition: transform 120ms ease-out; }
+  .ui-button:enabled:active { transform: scale(.98); }
+  @media (hover: hover) {
+    :is(button, div:has(> button)):hover > .ui-glyph { transform: translateY(-2px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -312,7 +312,7 @@ export function CanvasPage({ workspace }: { workspace: Workspace }) {
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_230px] gap-4 flex-auto min-h-fit">
             <section
               aria-label="Canvas board"
-              className="ui-card !p-0 relative overflow-hidden min-h-[440px] touch-none bg-[var(--bg-well)]"
+              className="canvas-surface ui-card !p-0 relative overflow-hidden min-h-[440px] touch-none bg-[var(--bg-well)]"
               onPointerDown={(e) => {
                 if (busy || e.target !== e.currentTarget) return;
                 drag.current = {
