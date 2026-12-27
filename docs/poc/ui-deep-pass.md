@@ -21,3 +21,9 @@ The supplied MCP configuration was inspected without displaying or copying crede
 The Study library shares the existing chat, citations, audio and selected workspace. Its eight tabs cover Home, Chat, Summary, Notes, Flashcards, Quiz, Slides and Search. Save to note now uses the C-06 API. Demo CRUD stays in the browser, scoped by account. The new Calendar, Channels, Canvas, search, notification, sharing and public views use the existing FastAPI contracts. Large views load separately.
 
 Verification used Chrome with demo data and a disposable SQLite FastAPI instance. Checked note save, edit, reload and search, switching modes, canceling a delayed stream, card creation and review, deck editing and remix, calendar event creation, channel messaging and locking, public page reading and revocation, canvas versioned saves and responsive board width. The stream cancellation test intercepted the model response. No model credits, production records or remote migrations were used. The isolated backend suite passed 191 tests. The schema audit matched 109 client methods. Run scripts/contract_audit.py with --openapi-only and temporary output paths for a read-only check.
+
+## Phase 4
+
+Added the Simple Icons Gemini mark, distinct navigation and study glyphs, mode-specific chat guidance, clearer empty states, feedback on saved notes, keyboard navigation and visible focus. The mobile prompt row leaves room for conversation history. No new package is needed at runtime.
+
+Type checking, 105 frontend tests and production build passed. Chrome pilot interactions passed at 320, 390, 768, 1440 and 1920 px. Checked all eight tool panels at the three narrower widths and keyboard focus after Escape. Sampled axe WCAG A/AA scans found no violations on Home, Calendar, Channels, Study library, Chat, Notes, Flashcards, light Home/library/notes, light notebook, and desktop and mobile Canvas after corrections. Automated scans cover a subset of accessibility requirements.

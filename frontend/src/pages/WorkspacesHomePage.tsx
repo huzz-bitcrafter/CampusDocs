@@ -1,3 +1,4 @@
+import { GeminiMark } from '../components/common/GeminiMark';
 import { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -68,7 +69,7 @@ function formatShortDate(iso: string): string {
 function publisherMonogram(publisher = 'CD'): { label: string; bg: string; fg: string } {
   const lower = publisher.toLowerCase();
   if (lower.includes('ieee')) return { label: 'IE', bg: '#FFFFFF', fg: '#111111' };
-  if (lower.includes('mit')) return { label: 'MI', bg: '#D97706', fg: '#FFFFFF' };
+  if (lower.includes('mit')) return { label: 'MI', bg: '#B45309', fg: '#FFFFFF' };
   if (lower.includes('gate')) return { label: 'G', bg: '#E11D48', fg: '#FFFFFF' };
   return { label: 'PN', bg: '#E5E7EB', fg: '#111111' };
 }
@@ -378,7 +379,7 @@ export function WorkspacesHomePage({
             title="Google Gemini Free Tier — click to view RPM/RPD telemetry"
             className="hidden sm:inline-flex items-center bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] text-[10.5px] font-semibold tracking-wider px-2.5 py-1 rounded-md text-[var(--text-primary)] transition-colors whitespace-nowrap"
           >
-            FREE TIER
+            <GeminiMark /> <span className="ml-1.5">Free tier</span>
           </button>
 
           {/* 9-Dot App Switcher Grid */}
@@ -458,7 +459,7 @@ export function WorkspacesHomePage({
             type="button"
             onClick={onLogout}
             title={`${user.full_name} (${user.email}) — Click to sign out`}
-            aria-label={`Account ${user.full_name}`}
+            aria-label={`${initials} · Account ${user.full_name}`}
             className="w-8 h-8 rounded-full bg-[var(--bg-island)] text-[var(--text-primary)] text-[11.5px] font-semibold flex items-center justify-center shrink-0 ring-2 ring-[#00C896] hover:opacity-90 transition-opacity"
           >
             {initials}

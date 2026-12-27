@@ -80,19 +80,21 @@ export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCrea
       </div>
       <div className="grid grid-cols-1 @[250px]:grid-cols-2 @[500px]:grid-cols-3 @[990px]:grid-cols-6 gap-3">
         {cards.map(({ id, title, hint, icon: Icon, badge }) => (
-          <button key={id} type="button" disabled={pending !== null} onClick={() => void create(id)}
-            aria-label={title} aria-describedby={`home-${id}-hint`} aria-busy={pending === id}
-            aria-haspopup={id === 'link' ? 'dialog' : undefined}
-            className="group flex min-h-[132px] flex-col text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-island)] hover:border-[var(--accent-sky)] hover:bg-[var(--bg-island-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-60">
-            <span className="flex min-h-6 flex-wrap items-center gap-2 text-[var(--text-secondary)]">
-              <Icon size={19} aria-hidden="true" />
+          <div key={id} className="relative flex min-h-[132px] flex-col p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-island)] hover:border-[var(--accent-sky)] hover:bg-[var(--bg-island-hover)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent-sky)] has-disabled:opacity-60">
+            <div className="flex items-center flex-wrap gap-2">
+              <span className="ui-glyph" data-tool={id}><Icon size={18} aria-hidden="true" /></span>
               {badge && <span className="rounded-md bg-[var(--bg-tile)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">{badge}</span>}
-            </span>
-            <span className="font-semibold text-sm mt-4">{title}</span>
+            </div>
+            <button type="button" disabled={pending !== null} onClick={() => void create(id)}
+              aria-label={title} aria-describedby={`home-${id}-hint`} aria-busy={pending === id}
+              aria-haspopup={id === 'link' ? 'dialog' : undefined}
+              className="font-semibold text-left text-sm mt-2.5 after:absolute after:inset-0 after:rounded-xl focus:outline-none">
+              {title}
+            </button>
             <span id={`home-${id}-hint`} className="text-xs leading-relaxed text-[var(--text-secondary)] mt-1">
               {pending === id ? 'Creating page…' : hint}
             </span>
-          </button>
+          </div>
         ))}
       </div>
       {link === null ? error : (

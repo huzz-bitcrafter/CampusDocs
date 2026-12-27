@@ -31,6 +31,7 @@ export function NoteTools({
   active: boolean;
   initialId?: string;
 }) {
+  const [saved, setSaved] = useState(false);
   const [notes, setNotes] = useState<StudyNote[]>([]),
     [title, setTitle] = useState(''),
     [body, setBody] = useState('');
@@ -47,6 +48,7 @@ export function NoteTools({
     if (!active) return;
     let alive = true;
     setLoading(true);
+    setError('');
     apiClient
       .listNotes(wid, summary ? 'summary' : undefined)
       .then((rows) => {
@@ -72,6 +74,7 @@ export function NoteTools({
       void apiClient
         .getNote(wid, initialId)
         .then((note) => {
+          setSaved(false);
           setSelected(note.id);
           setTitle(note.title);
           setBody(note.markdown_mirror);
@@ -80,6 +83,7 @@ export function NoteTools({
         .catch((e) => setError(errorMessage(e)));
   }, [wid, initialId, active]);
   const run = async (task: () => Promise<void>) => {
+    setSaved(false);
     setBusy(true);
     setError('');
     try {
@@ -91,6 +95,7 @@ export function NoteTools({
     }
   };
   const select = (note: StudyNote) => {
+    setSaved(false);
     setSelected(note.id);
     setTitle(note.title);
     setBody(note.markdown_mirror);
@@ -106,6 +111,7 @@ export function NoteTools({
           });
       setNotes((rows) => [note, ...rows.filter((n) => n.id !== note.id)]);
       select(note);
+      setSaved(true);
     });
   return (
     <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -115,6 +121,7 @@ export function NoteTools({
           className={button + ' w-full'}
           disabled={busy}
           onClick={() => {
+            setSaved(false);
             setSelected(null);
             setTitle('');
             setBody('');
@@ -127,7 +134,7 @@ export function NoteTools({
             Loading…
           </p>
         )}
-        {!loading && !notes.length && (
+        {!loading && !error && !notes.length && (
           <p className="text-sm text-[var(--text-secondary)]">
             Your saved {summary ? 'summaries' : 'notes'} will appear here.
           </p>
@@ -218,7 +225,10 @@ export function NoteTools({
               value={title}
               maxLength={255}
               required
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setSaved(false);
+              }}
             />
           </label>
           <div className="flex flex-wrap gap-2 items-center">
@@ -243,6 +253,7 @@ export function NoteTools({
                   className={button}
                   onClick={() => {
                     const at = editor.current?.selectionStart ?? body.length;
+                    setSaved(false);
                     setBody(insertBlock(body, at, snippet));
                     setMenu(false);
                     editor.current?.focus();
@@ -259,7 +270,10 @@ export function NoteTools({
               ref={editor}
               className={field + ' min-h-[320px] font-mono'}
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => {
+                setBody(e.target.value);
+                setSaved(false);
+              }}
               onKeyDown={(e) => {
                 if (
                   e.key === '/' &&
@@ -273,6 +287,11 @@ export function NoteTools({
               }}
             />
           </label>
+          {saved && (
+            <p role="status" className="text-xs text-[var(--status-success)]">
+              Saved to this page.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button disabled={busy || !title.trim()} className={primary}>
               {busy ? 'Saving…' : selected ? 'Save changes' : 'Save note'}
@@ -324,6 +343,7 @@ export function NoteTools({
                       if (!window.confirm('Delete this saved note?')) return;
                       await apiClient.deleteNote(wid, selected);
                       setNotes((rows) => rows.filter((n) => n.id !== selected));
+                      setSaved(false);
                       setSelected(null);
                       setTitle('');
                       setBody('');

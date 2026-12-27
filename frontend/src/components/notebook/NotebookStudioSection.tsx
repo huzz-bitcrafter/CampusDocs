@@ -1,10 +1,11 @@
+import { GeminiMark } from '../common/GeminiMark';
 import type { ChatOptionsProps } from '../../components/chat/ChatOptions';
 import { apiClient } from '../../api/client';
 import { savedStudyNote } from '../../utils/studyNote';
 import { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock, ChevronDown, Columns2, Copy, Download, Ellipsis, FolderInput, Lock,
-  LockOpen, Moon, Plus, Settings, SlidersHorizontal, Sparkles, Star, Sun, Trash2, X,
+  LockOpen, Moon, Plus, Settings, SlidersHorizontal, Star, Sun, Trash2, X,
   type LucideIcon,
 } from 'lucide-react';
 import type {
@@ -565,7 +566,7 @@ export function NotebookStudioSection({
                 setSettingsOpen(false);
                 setWsMenuOpen((o) => !o);
               }}
-              aria-label="Switch subject workspace"
+              aria-label={`Switch subject workspace, ${activeWorkspace.subject_code}`}
               aria-expanded={wsMenuOpen}
               className="h-7 px-2.5 rounded-full bg-[var(--bg-island)] hover:bg-[var(--bg-tile)] border border-[var(--border-subtle)] inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors"
             >
@@ -631,7 +632,7 @@ export function NotebookStudioSection({
             className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--bg-island)] border border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
             title="Sole LLM provider: Google Gemini Free Tier"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[var(--accent-sky)]" />
+            <GeminiMark />
             <span>Gemini · Free Tier</span>
           </div>
 
@@ -738,7 +739,7 @@ export function NotebookStudioSection({
             type="button"
             onClick={onLogout}
             title={`${user.full_name} (${user.email}) — Click to sign out`}
-            aria-label={`Account ${user.full_name}`}
+            aria-label={`${initials} · Account ${user.full_name}`}
             className="w-8 h-8 rounded-full bg-[var(--bg-island)] text-[var(--text-primary)] text-[11.5px] font-semibold flex items-center justify-center shrink-0 ring-2 ring-[#00C896] hover:opacity-90 transition-opacity"
           >
             {initials}

@@ -87,11 +87,11 @@ export function WorkspaceHeroBanner({
       ) : (
         /* Clean Compact Default Header (No Cover Set) */
         <div className="mb-4 group">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <WorkspaceTactileIcon icon={workspace.icon} size={36} />
               <div className="min-w-0">
-                <h1 className="text-[24px] sm:text-[26px] leading-[32px] font-medium tracking-[-0.02em] text-[var(--text-primary)] truncate">
+                <h1 className="text-[24px] sm:text-[26px] leading-[32px] font-medium tracking-[-0.02em] text-[var(--text-primary)] break-words line-clamp-2">
                   {workspace.name}
                 </h1>
                 <div className="flex items-center gap-2 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
@@ -109,7 +109,7 @@ export function WorkspaceHeroBanner({
             <button
               type="button"
               onClick={onOpenCustomize}
-              className="opacity-75 group-hover:opacity-100 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2.5 py-1 rounded-full hover:bg-[var(--bg-tile)] transition-all shrink-0"
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2.5 py-1 rounded-full hover:bg-[var(--bg-tile)] transition-all shrink-0"
             >
               <ImagePlus className="w-3.5 h-3.5" />
               <span>Add cover</span>

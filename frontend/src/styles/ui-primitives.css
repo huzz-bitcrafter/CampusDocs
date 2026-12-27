@@ -24,3 +24,63 @@
 .ui-dialog { padding: 1.5rem; display: grid; gap: 1rem; }
 .ui-error { padding: 0.75rem 1rem; color: var(--status-error); border: 1px solid currentColor; border-radius: var(--radius-control); overflow-wrap: anywhere; }
 @media (max-width: 640px) { .ui-card { padding: 1rem; } .ui-toolbar > .ui-field { flex-basis: 100%; } }
+
+/* Keep the action's text and icon distinct in either theme. */
+.ui-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--accent-sky);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  border-radius: var(--radius-control);
+}
+.ui-glyph:is([data-tool="notes"], [data-tool="quiz"]) { color: var(--status-success); }
+.ui-glyph:is([data-tool="link"], [data-tool="slides"]) { color: var(--status-warning); }
+.ui-glyph:is([data-tool="canvas"], [data-tool="flashcards"]) { color: var(--status-info); }
+.ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  color: var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+.ui-icon-button:hover { background: var(--bg-tile); color: var(--text-primary); }
+.study-tools :is(button, input, textarea, select, a):focus-visible,
+.ui-dialog :is(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid var(--accent-sky);
+  outline-offset: 2px;
+}
+.study-tools [role="tabpanel"] { overflow-wrap: anywhere; }
+.study-tools [role="tabpanel"][hidden] { display: none; }
+.study-tools [role="tab"] { min-height: var(--control-height); }
+@media (max-width: 640px) {
+  .ui-dialog { padding: 1rem; }
+  .ui-dialog > * { min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* Keep the conversation readable when the composer has to wrap. */
+@media (max-width: 767px), (max-height: 740px) {
+  .chat-dock { padding-inline: 0.75rem; }
+  .chat-prompts {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+  .chat-prompts > button {
+    flex: none;
+    width: min(78%, 18rem);
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-control);
+    scroll-snap-align: start;
+  }
+  .chat-prompts > button > span { -webkit-line-clamp: 2; }
+  .chat-prompts > button > svg { display: none; }
+  .chat-prompts > button:focus-visible { outline-offset: -3px; }
+  .study-tools [role="tabpanel"][aria-labelledby$="-chat"] { min-height: 31rem; }
+}

@@ -91,7 +91,7 @@ export function NotebookStudioPanel({
           onClick={() => onOpenExplainerStudio()}
           aria-label="Explainer Video"
           title="Explainer Video"
-          className="w-8 h-8 rounded-lg bg-[var(--bg-tile)] text-emerald-600 dark:text-[#81C995] flex items-center justify-center hover:bg-[var(--bg-tile-hover)] transition-colors"
+          className="w-8 h-8 rounded-lg bg-[var(--bg-tile)] text-[var(--status-success)] flex items-center justify-center hover:bg-[var(--bg-tile-hover)] transition-colors"
         >
           <Tv className="w-4 h-4" />
         </button>
@@ -186,7 +186,7 @@ export function NotebookStudioPanel({
             onClick={() => onOpenExplainerStudio()}
             className="bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] border border-[var(--border-hairline)] dark:border-transparent rounded-xl px-2.5 py-2.5 flex items-center gap-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors text-left whitespace-nowrap"
           >
-            <Tv className="w-4 h-4 text-emerald-600 dark:text-[#81C995] shrink-0" />
+            <Tv className="w-4 h-4 text-[var(--status-success)] shrink-0" />
             <span>Explainer Video</span>
           </button>
 
@@ -255,7 +255,7 @@ export function NotebookStudioPanel({
                   className="w-full text-left rounded-xl bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] border border-[var(--border-hairline)] dark:border-transparent p-3 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-[#81C995]">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--status-success)]">
                       <Tv className="w-3.5 h-3.5" />
                       Explainer Video
                     </span>

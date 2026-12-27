@@ -22,6 +22,7 @@ interface Props {
   initialCardId?: string;
   chat: React.ReactNode;
   workspaceId: string;
+  workspaceName?: string;
   open: boolean;
   onClose: () => void;
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'info') => void;
@@ -53,6 +54,7 @@ export function StudyToolsDrawer(props: Props) {
 }
 function ToolDialog({
   workspaceId,
+  workspaceName,
   onClose,
   onNavigate,
   initialTab,
@@ -66,7 +68,14 @@ function ToolDialog({
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    return () => dialog.close();
+    dialog.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    return () => {
+      dialog.close();
+      if (!document.activeElement || document.activeElement === document.body) {
+        const back = document.querySelector<HTMLElement>('[aria-label="Study library"],[aria-label="Open navigation"]');
+        back?.focus({ preventScroll: true });
+      }
+    };
   }, []);
   return (
     <dialog
@@ -76,14 +85,14 @@ function ToolDialog({
         event.preventDefault();
         onClose();
       }}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-[920px] border-l border-[var(--border-subtle)] bg-[var(--bg-island)] text-[var(--text-primary)] p-0 backdrop:bg-black/40"
+      className="study-tools fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-[920px] border-l border-[var(--border-subtle)] bg-[var(--bg-island)] text-[var(--text-primary)] p-0 backdrop:bg-black/40"
     >
       <div className="flex h-full min-w-0 flex-col">
         <header className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] p-5">
           <div>
             <h2 className="text-lg font-semibold">Study Tools</h2>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Turn your sources into something you can use.
+            <p className="mt-1 text-xs break-words text-[var(--text-muted)]">
+              {workspaceName ?? 'Current workspace'}
             </p>
           </div>
           <button
@@ -150,10 +159,15 @@ function ToolDialog({
                     <button
                       key={target}
                       type="button"
-                      onClick={() => setTab(target)}
-                      className="flex gap-3 rounded-xl border border-[var(--border-subtle)] p-5 text-left hover:bg-[var(--bg-tile)]"
+                      onClick={() => {
+                        setTab(target);
+                        document.getElementById(id + '-' + target)?.focus();
+                      }}
+                      className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] p-5 text-left hover:bg-[var(--bg-tile)]"
                     >
-                      <Icon size={20} className="text-[var(--accent-sky)]" />
+                      <span className="ui-glyph" data-tool={target}>
+                        <Icon aria-hidden="true" size={19} />
+                      </span>
                       <span>
                         <strong className="block text-sm">{label}</strong>
                         <span className="mt-1 block text-xs text-[var(--text-secondary)]">

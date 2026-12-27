@@ -1,4 +1,4 @@
-import { ChatOptions, type ChatOptionsProps } from '../chat/ChatOptions';
+import { chatGuidance, chatPrompts, ChatOptions, type ChatOptionsProps } from '../chat/ChatOptions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -227,7 +227,7 @@ export function NotebookChatPanel({
         <button
           type="button"
           onClick={onClearConversation}
-          aria-label="Start new chat session"
+          aria-label="Reset chat"
           title="Start fresh chat"
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tile)] transition-colors"
         >
@@ -510,10 +510,10 @@ export function NotebookChatPanel({
       </div>
 
       {/* Bottom Dock: 3-Column Prompt Cards + Floating Pill Composer */}
-      <div className="px-5 sm:px-8 pt-2 pb-3.5 shrink-0 bg-[var(--bg-island)]">
+      <div className="chat-dock px-5 sm:px-8 pt-2 pb-3.5 shrink-0 bg-[var(--bg-island)]">
         <div className="max-w-[740px] mx-auto space-y-3">
           {/* 3-Column Suggested Question Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div className="chat-prompts grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {editorial.promptCards.map((prompt) => (
               <button
                 key={prompt}
@@ -582,9 +582,9 @@ export function NotebookChatPanel({
               placeholder={
                 (activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')
                   ? 'Select at least one source to ask...'
-                  : 'Ask a question about your selected sources...'
+                  : chatPrompts[chatControls?.chatMode ?? 'sources']
               }
-              aria-label="Ask a question about your selected sources"
+              aria-label={chatPrompts[chatControls?.chatMode ?? 'sources']}
               className="flex-1 min-w-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none py-1"
             />
 
@@ -640,7 +640,7 @@ export function NotebookChatPanel({
           </form>
 
           <p className="text-[11.5px] text-[var(--text-muted)] text-center">
-            CampusDocs grounds answers strictly in your selected sources; double-check page citations.
+            {chatGuidance[chatControls?.chatMode ?? 'sources']}
           </p>
         </div>
       </div>

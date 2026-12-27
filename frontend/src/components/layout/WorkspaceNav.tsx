@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import {
-  Bell, CalendarDays, CircleHelp, Columns2, FileText, Film, FolderOpen, Home, LayoutPanelLeft, LogOut,
+  Bell, BookOpenText, Hash, Share2, CalendarDays, CircleHelp, Columns2, FileText, Film, FolderOpen, Home, LayoutPanelLeft, LogOut,
   Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, Upload, X, type LucideIcon,
 } from 'lucide-react';
 import type { ThemeMode } from '../../hooks/useTheme';
@@ -155,10 +155,10 @@ function Sidebar(props: WorkspaceNavProps) {
         {link(Home, 'Home', home, 'home', 'Workspaces Home')}
         {link(Search, 'Search', props.onSearch)}
         {link(Bell, 'Notifications', props.onNotifications)}
-        {link(CalendarDays, 'Calendar', props.onCalendar)}
-        {props.onChannels && link(Menu, 'Channels', props.onChannels, 'channels')}
-        {props.onStudy && link(FileText, 'Study library', props.onStudy, 'study')}
-        {props.onShare && link(FolderOpen, 'Share page', props.onShare)}
+        {link(CalendarDays, 'Calendar', props.onCalendar, 'calendar')}
+        {props.onChannels && link(Hash, 'Channels', props.onChannels, 'channels')}
+        {props.onStudy && link(BookOpenText, 'Study library', props.onStudy, 'study')}
+        {props.onShare && link(Share2, 'Share page', props.onShare)}
         {link(FolderOpen, 'Files', () => onChangeView('files'), 'files')}
 
         {!compact && <WorkspacePageTree tree={tree}

@@ -396,7 +396,6 @@ export function CanvasPage({ workspace }: { workspace: Workspace }) {
                     key={item.id}
                     role="button"
                     tabIndex={0}
-                    aria-label={'Select note ' + (item.text || 'Untitled')}
                     aria-pressed={selected === item.id}
                     className={
                       'absolute pointer-events-auto w-48 min-h-28 rounded-xl border-2 p-4 text-sm whitespace-pre-wrap break-words select-none bg-[var(--bg-island)] ' +
