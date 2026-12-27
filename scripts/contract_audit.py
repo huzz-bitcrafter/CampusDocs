@@ -142,12 +142,39 @@ def build_client_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
         ("createExplainerVideo", "POST", "/api/v1/workspaces/{wid}/explainer-videos", "MediaArtifact", False),
         ("getMediaArtifact", "GET", "/api/v1/workspaces/{wid}/media/{aid}", "MediaArtifact", False),
         ("getMediaDownloadUrl", "GET", "/api/v1/workspaces/{wid}/media/{aid}/download", "FileResponse", False),
-    ]
+    ] + build_expansion_endpoint_spec()
+
+
+def build_expansion_endpoint_spec() -> list[tuple[str, str, str, str, bool]]:
+    """Read the factory declarations so newly wired UI APIs cannot escape the audit."""
+    source = (CLIENT_FILE.parent / "expansion.ts").read_text(encoding="utf-8")
+    result = []
+    for line in source.splitlines():
+        match = re.match(r"^    (\w+):.*?=> call<(.+?)>\((.*)", line)
+        if not match:
+            continue
+        name, response, expression = match.groups()
+        verb = re.search(r"json\('([A-Z]+)'", expression)
+        method = verb.group(1) if verb else "GET"
+        expression = expression.split(", json(")[0].split(", { signal")[0]
+        expression = expression.replace("ws(wid)", "'/workspaces/{wid}'")
+        expression = re.sub(r"key\((\w+)\)", r"'{\1}'", expression)
+        expression = re.sub(r"\+\s*index\s*\+", "+ '{index}' +", expression)
+        path = "".join(re.findall(r"'([^']*)'", expression)).split("?")[0]
+        if not path.startswith("/"):
+            raise ValueError(f"Cannot resolve expansion route for {name}")
+        result.append((name, method, "/api/v1" + path, response.removeprefix("T."), False))
+    if not result:
+        raise ValueError("No expansion client routes discovered")
+    return result
 
 
 def verify_client_methods_exist(client_path: Path, expected: list[tuple[str, str, str, str, bool]]) -> list[str]:
     content = client_path.read_text(encoding="utf-8")
-    missing = [name for name, _, _, _, _ in expected if not re.search(rf"\b{re.escape(name)}\s*\(", content)]
+    expansion = client_path.parent / "expansion.ts"
+    if expansion.is_file():
+        content += "\n" + expansion.read_text(encoding="utf-8")
+    missing = [name for name, _, _, _, _ in expected if not re.search(rf"\b{re.escape(name)}\s*(?:\(|:)", content)]
     return missing
 
 
@@ -630,6 +657,7 @@ def _start_ephemeral_uvicorn(port: int) -> subprocess.Popen[bytes]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="CampusDocs Phase 4 contract audit")
+    parser.add_argument("--openapi-only", action="store_true", help="Inspect routes and schemas without creating or modifying any server data")
     parser.add_argument("--base-url", default="http://127.0.0.1:8018")
     parser.add_argument("--openapi-out", default=str(DEFAULT_OPENAPI_OUT))
     parser.add_argument("--out", default=str(DEFAULT_AUDIT_JSON_OUT))
@@ -654,7 +682,10 @@ def main() -> int:
         Path(args.openapi_out).write_text(json.dumps(openapi, indent=2), encoding="utf-8")
 
         endpoint_checks, schema_summary = audit_openapi(openapi, ts_interfaces)
-        live_results = run_live_roundtrip(args.base_url, ts_interfaces)
+        missing = [c for c in endpoint_checks if not c.openapi_matched and not c.phase5_deferred]
+        if missing:
+            raise RuntimeError("Unmatched API routes: " + ", ".join(c.client_method for c in missing))
+        live_results = {"checks": {}, "executed": False} if args.openapi_only else run_live_roundtrip(args.base_url, ts_interfaces)
 
         # Verify QueryResponse fields directly from OpenAPI schema (even without consuming Gemini live credits)
         schemas = openapi["components"]["schemas"]
@@ -674,6 +705,7 @@ def main() -> int:
             "endpoints": [asdict(c) for c in endpoint_checks],
             "schema_summary": schema_summary,
             "live_roundtrip": live_results,
+            "openapi_only": args.openapi_only,
         }
         Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(

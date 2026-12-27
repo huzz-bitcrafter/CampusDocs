@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SearchHit } from './api/expansionTypes';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, getAuthToken } from './api/client';
 import {
   CampusDocsApiError,
@@ -14,10 +15,13 @@ import {
   type User,
   type Workspace,
   type Space,
+  type ChatModelOption,
+  type ConversationUpdate,
   type LibraryFile,
   type NewPage,
 } from './types/api';
 import type { WorkspaceCustomization } from './types/workspace';
+import { savedStudyNote } from './utils/studyNote';
 import { countActiveSelectedSources } from './utils/ragLogic';
 import { useTheme } from './hooks/useTheme';
 import { useAudioOverviews } from './hooks/useAudioOverviews';
@@ -27,7 +31,7 @@ import { WorkspaceNav } from './components/layout/WorkspaceNav';
 import { WorkspaceActions, type WorkspaceActionsProps } from './components/layout/WorkspaceActions';
 import { workspaceTree } from './components/layout/workspaceTree';
 import { PageDetailsDialog } from './components/workspaces/PageDetailsDialog';
-import { FilesPage } from './pages/FilesPage';
+const FilesPage = lazy(() => import('./pages/FilesPage').then(module => ({ default: module.FilesPage })));
 import { readLocation, viewPath, saveBlob, type View } from './utils/pageLocation';
 import { ToastContainer } from './components/common/ToastContainer';
 import { SettingsModal } from './components/common/SettingsModal';
@@ -35,13 +39,23 @@ import { CreateWorkspaceModal } from './components/common/CreateWorkspaceModal';
 import { CustomizeWorkspaceModal } from './components/workspaces/CustomizeWorkspaceModal';
 import { AddSourceDialog } from './components/documents/AddSourceDialog';
 import { UploadDropzone } from './components/documents/UploadDropzone';
-import { StudioDrawer } from './components/media/StudioDrawer';
+const StudioDrawer = lazy(() => import('./components/media/StudioDrawer').then(module => ({ default: module.StudioDrawer })));
 import { AuthPage } from './pages/AuthPage';
-import { WorkspacePage } from './pages/WorkspacePage';
-import { DocumentsManagerPage } from './pages/DocumentsManagerPage';
-import { WorkspacesHomePage } from './pages/WorkspacesHomePage';
+const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then(module => ({ default: module.WorkspacePage })));
+const DocumentsManagerPage = lazy(() => import('./pages/DocumentsManagerPage').then(module => ({ default: module.DocumentsManagerPage })));
+const WorkspacesHomePage = lazy(() => import('./pages/WorkspacesHomePage').then(module => ({ default: module.WorkspacesHomePage })));
 import type { SavedStudyNote } from './components/notebook/NotebookStudioPanel';
-import { NotebookStudioSection } from './components/notebook/NotebookStudioSection';
+const NotebookStudioSection = lazy(() => import('./components/notebook/NotebookStudioSection').then(module => ({ default: module.NotebookStudioSection })));
+
+const PublicPage = lazy(() => import('./pages/PublicPage').then(m => ({ default: m.PublicPage })));
+const CalendarPage = lazy(() => import('./pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
+const CanvasPage = lazy(() => import('./pages/CanvasPage').then(m => ({ default: m.CanvasPage })));
+const ChannelsPage = lazy(() => import('./pages/ChannelsPage').then(m => ({ default: m.ChannelsPage })));
+const SearchPalette = lazy(() => import('./components/community/SearchPalette').then(m => ({ default: m.SearchPalette })));
+const NotificationsPanel = lazy(() => import('./components/community/NotificationsPanel').then(m => ({ default: m.NotificationsPanel })));
+const ShareDialog = lazy(() => import('./components/community/ShareDialog').then(m => ({ default: m.ShareDialog })));
+const StudyToolsDrawer = lazy(() => import('./components/study/StudyToolsDrawer').then(m => ({ default: m.StudyToolsDrawer })));
+const loadingView = <div role="status" className="ui-page">Opening workspace…</div>;
 
 export default function App() {
   const { theme, setTheme, toggleTheme } = useTheme();
@@ -49,6 +63,9 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [activeView, setActiveView] = useState<View>('home');
+  const [messageTarget, setMessageTarget] = useState<string>();
+  const [studyTarget, setStudyTarget] = useState<{ tab: 'home'|'notes'|'flashcards'|'quiz'|'slides'; id?: string; cardId?: string }>({ tab: 'home' });
+  const [overlay, setOverlay] = useState<"search" | "notifications" | "share" | null>(null);
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [createTarget, setCreateTarget] = useState<Pick<NewPage, 'space_id'|'parent_id'|'page_type'>>({});
   const [pageDialog, setPageDialog] = useState<'due' | 'properties' | 'move' | 'delete' | null>(null);
@@ -68,7 +85,7 @@ export default function App() {
     .map(doc => JSON.stringify([doc.id, doc.scope_range_json, doc.display_name, doc.indexed_at])).sort().join(',');
   const audioPlayer = useAudioOverviews(
     user?.id, activeWorkspaceId, activeConversationId, selectedSources,
-    activeView === 'notebook' || activeView === 'workspace', setMessages
+    activeView === 'notebook' || activeView === 'study' || activeView === 'workspace', setMessages
   );
   const [mediaArtifacts, setMediaArtifacts] = useState<MediaArtifact[]>([]);
   const [quota, setQuota] = useState<QuotaSnapshot | null>(null);
@@ -78,6 +95,8 @@ export default function App() {
   const [highlightedCitation, setHighlightedCitation] = useState<Citation | null>(null);
 
   const [composerValue, setComposerValue] = useState('');
+  const streamRequest = useRef<AbortController | null>(null);
+  const [chatModels, setChatModels] = useState<ChatModelOption[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [sourceTarget, setSourceTarget] = useState<string | null>(null);
@@ -131,6 +150,8 @@ export default function App() {
 
   const loadWorkspaceData = useCallback(
     async (workspaceId: string, locked = false) => {
+      streamRequest.current?.abort();
+      setIsSubmitting(false);
       const version = ++navigation.current;
       setComposerValue('');
       setStudioPrefillTopic('');
@@ -142,16 +163,21 @@ export default function App() {
       setConversations([]);
       setDocuments([]);
       setMediaArtifacts([]);
-      const [docs, convs, media] = await Promise.all([
+      const [docs, convs, media, notes] = await Promise.all([
         apiClient.getDocuments(workspaceId),
         apiClient.getConversations(workspaceId),
         apiClient.getMediaArtifacts(workspaceId),
+        apiClient.listNotes(workspaceId).catch(() => {
+          if (version === navigation.current) addToast('Notes could not load. Open the study library to retry.', 'warning');
+          return [];
+        }),
       ]);
 
       if (version !== navigation.current) return;
       setDocuments(docs);
       setConversations(convs);
       setMediaArtifacts(media);
+      setNotesByWorkspace(prev => ({ ...prev, [workspaceId]: notes.map(savedStudyNote) }));
       setHighlightedCitation(null);
 
       const firstUsable = docs.find(
@@ -193,7 +219,7 @@ export default function App() {
     const current = requested ?? pages.find(page => page.id === 'ws_cn_cs302') ?? pages[0];
     const missing = route.id && !requested;
     if (missing) addToast('This page is unavailable for this account.', 'warning');
-    const view = missing ? 'home' : route.view;
+    const view = missing ? 'home' : route.view === 'notebook' && current.page_type === 'canvas' ? 'canvas' : route.view;
     window.history.replaceState(null, '', viewPath(view, current.id));
     setUser(account);
     setBootError('');
@@ -206,6 +232,7 @@ export default function App() {
     let active = true;
     async function init() {
       try {
+        if (window.location.pathname.startsWith('/public/p/')) return;
         if (new URLSearchParams(location.search).get('view') === 'auth') return;
         if (!apiClient.isMockMode && !getAuthToken()) return;
         const me = await apiClient.me();
@@ -229,6 +256,7 @@ export default function App() {
 
   const handleLogout = async () => {
     audioPlayer.stop();
+    streamRequest.current?.abort();
     navigation.current++;
     directoryVersion.current++;
     session.current++;
@@ -242,6 +270,7 @@ export default function App() {
     setQuota(null);
     setActiveWorkspaceId(null);
     setActiveConversationId(null);
+    setOverlay(null);
     setUser(null);
     setBootError('');
     setActiveView('home');
@@ -273,6 +302,30 @@ export default function App() {
 
   const activeSourceCount = useMemo(() => countActiveSelectedSources(documents), [documents]);
 
+  const currentChat = conversations.find(chat => chat.id === activeConversationId);
+  useEffect(() => {
+    if (!activeWorkspaceId || !user) return;
+    let current = true;
+    void apiClient.listChatModels(activeWorkspaceId).then(rows => { if (current) setChatModels(rows); }).catch(() => { if (current) setChatModels([]); });
+    return () => { current = false; };
+  }, [activeWorkspaceId, user?.id]);
+
+  const updateChatOptions = async (patch: ConversationUpdate) => {
+    if (!activeWorkspaceId || !activeConversationId) return;
+    const version = navigation.current;
+    try {
+      const updated = await apiClient.updateConversation(activeWorkspaceId, activeConversationId, patch);
+      if (version === navigation.current) setConversations(prev => prev.map(row => row.id === updated.id ? updated : row));
+    } catch (error) { reportError(error); }
+  };
+  const chatControls = {
+    chatMode: currentChat?.chat_mode ?? 'sources' as const,
+    onChatModeChange: (chat_mode: import('./types/api').ChatMode) => void updateChatOptions({ chat_mode }),
+    models: chatModels, selectedModel: currentChat?.model_name ?? chatModels[0]?.id,
+    onModelChange: (model_name: string) => void updateChatOptions({ model_name }),
+    onStopStreaming: isSubmitting ? () => streamRequest.current?.abort() : undefined,
+  };
+
   // Live ingestion polling (pending -> extracting -> indexing -> ready)
   useDocumentPolling({
     workspaceId: activeWorkspace?.id ?? null,
@@ -299,6 +352,15 @@ export default function App() {
     setActiveView(view);
   }, [activeWorkspaceId]);
 
+  const closeStudy = () => {
+    changeView('notebook');
+    if (!activeWorkspaceId) return;
+    const version = session.current;
+    void apiClient.listNotes(activeWorkspaceId).then(rows => {
+      if (version === session.current) setNotesByWorkspace(prev => ({ ...prev, [activeWorkspaceId]: rows.map(savedStudyNote) }));
+    }).catch(reportError);
+  };
+
   const handleSelectWorkspace = async (workspaceId: string, view: View = activeView) => {
     const page = workspaces.find(w => w.id === workspaceId);
     if (!page) return;
@@ -312,7 +374,7 @@ export default function App() {
   useEffect(() => {
     if (!user || !activeWorkspaceId || authChecking) return;
     setSourceTarget(current => current === activeWorkspaceId ? current : null);
-    if (activeView === 'home' || activeView === 'files') return;
+    if (['home','files','calendar','channels'].includes(activeView)) return;
     const id = activeWorkspaceId;
     let active = true;
     void apiClient.touchWorkspace(id).then(page => {
@@ -350,7 +412,7 @@ export default function App() {
     setWorkspaces(prev => [page, ...prev.filter(w => w.id !== page.id)]);
     setActiveWorkspaceId(page.id);
     setNotebookSplitPdfInit(false);
-    changeView('notebook', page.id);
+    changeView(page.page_type === 'canvas' ? 'canvas' : 'notebook', page.id);
     await Promise.all([loadWorkspaceData(page.id), refreshDirectory()]).catch(reportError);
   };
 
@@ -360,7 +422,11 @@ export default function App() {
     if (session.current !== version) return;
     await openCreatedPage(page);
     if (session.current !== version) return;
-    if (payload.properties_json?.pending_source_url) setSourceTarget(page.id);
+    if (payload.page_type === 'quiz' || payload.page_type === 'flashcards') {
+      setStudyTarget({ tab: payload.page_type });
+      changeView('study', page.id);
+    }
+    else if (payload.properties_json?.pending_source_url) setSourceTarget(page.id);
     else if (payload.page_type === 'document') setUploadOpen(true);
   };
 
@@ -404,7 +470,34 @@ export default function App() {
     workspaceId: string, targetView: 'notebook' | 'workspace' = 'notebook'
   ) => {
     setNotebookSplitPdfInit(targetView === 'workspace');
-    await handleSelectWorkspace(workspaceId, 'notebook');
+    await handleSelectWorkspace(workspaceId, workspaces.find(w => w.id === workspaceId)?.page_type === 'canvas' ? 'canvas' : 'notebook');
+  };
+
+  const openSearchResult = async (hit: SearchHit) => {
+    setOverlay(null);
+    if (!hit.workspace_id) return;
+    const documentHit = hit.kind === 'document' || Boolean(hit.document_id);
+    await handleOpenWorkspaceFromHome(hit.workspace_id, documentHit ? 'workspace' : 'notebook');
+    if (['note','flashcard','quiz','slide_deck'].includes(hit.kind)) {
+      const tab = hit.kind === 'note' ? 'notes' : hit.kind === 'flashcard' ? 'flashcards' : hit.kind === 'quiz' ? 'quiz' : 'slides';
+      setStudyTarget({ tab, id: hit.deck_id || hit.id, cardId: hit.deck_id ? hit.id : undefined });
+      changeView('study', hit.workspace_id);
+    } else if (hit.kind === 'document' || hit.document_id) {
+      const did = hit.document_id || hit.id;
+      setActiveDocumentId(did);
+      let page = hit.page_number || 1;
+      if (hit.kind === 'segment') {
+        const rows = await apiClient.getSegments(hit.workspace_id, did);
+        const line = rows.find(row => row.id === hit.id) || rows.find(row => row.start_sec === hit.start_sec);
+        page = line ? line.sort_order + 1 : 1;
+      }
+      setActivePageNumber(page);
+      setHighlightedCitation(null);
+    } else if (hit.conversation_id) {
+      changeView('notebook', hit.workspace_id);
+      await handleSelectConversation(hit.conversation_id, hit.workspace_id);
+      setMessageTarget(hit.id);
+    }
   };
 
   const actions: WorkspaceActionsProps = {
@@ -460,13 +553,15 @@ export default function App() {
   };
 
   // Conversations
-  const handleSelectConversation = async (convId: string) => {
-    if (!activeWorkspace) return;
+  const handleSelectConversation = async (convId: string, wid = activeWorkspace?.id) => {
+    if (!wid) return;
     audioPlayer.stop();
+    streamRequest.current?.abort();
+    setIsSubmitting(false);
     const version = ++navigation.current;
     setMessages([]);
     setActiveConversationId(convId);
-    const msgs = await apiClient.getMessages(activeWorkspace.id, convId);
+    const msgs = await apiClient.getMessages(wid, convId);
     if (version === navigation.current) setMessages(msgs);
   };
 
@@ -630,14 +725,35 @@ export default function App() {
       setComposerValue('');
       setRateLimitBanner(null);
 
+      streamRequest.current?.abort();
+      const request = new AbortController();
+      streamRequest.current = request;
+      const key = 'pending-' + crypto.randomUUID();
+      const question: Message = { id: key + '-user', conversation_id: activeConversationId,
+        role: 'user', input_mode: inputMode, content: cleaned, citations: [],
+        insufficient_evidence: false, created_at: new Date().toISOString() };
+      const answer: Message = { ...question, id: key, role: 'assistant', content: '' };
+      setMessages(previous => [...previous, question, answer]);
       try {
-        const res = await apiClient.queryConversation(activeWorkspace.id, activeConversationId, {
-          question: cleaned,
-          input_mode: inputMode,
-          selected_context: selectedContext,
-        });
-        if (version !== navigation.current) return;
-        setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
+        const options = conversations.find(chat => chat.id === activeConversationId);
+        const res = await apiClient.streamQueryConversation(activeWorkspace.id, activeConversationId, {
+          question: cleaned, input_mode: inputMode, selected_context: selectedContext,
+          chat_mode: options?.chat_mode ?? 'sources', model_name: options?.model_name,
+          chat_settings: options?.chat_settings_json,
+        }, {
+          onToken: delta => {
+            if (version === navigation.current && !request.signal.aborted) {
+              setMessages(prev => prev.map(message => message.id === key ? { ...message, content: message.content + delta } : message));
+            }
+          },
+          onCitations: data => {
+            if (version === navigation.current && !request.signal.aborted)
+              setMessages(prev => prev.map(message => message.id === key ? { ...message, ...data } : message));
+          },
+        }, request.signal);
+        if (version !== navigation.current || request.signal.aborted) return;
+        if (!res) throw new Error('The response ended early. Please try again.');
+        setMessages(prev => [...prev.filter(m => m.id !== key && m.id !== key + '-user'), res.user_message, res.assistant_message]);
         const updatedConvs = await apiClient.getConversations(activeWorkspace.id);
         if (version !== navigation.current) return;
         setConversations(updatedConvs);
@@ -653,6 +769,7 @@ export default function App() {
           audioPlayer.play(res.assistant_message.id, spoken, 35);
         }
       } catch (err) {
+        if (request.signal.aborted || version !== navigation.current) return;
         if (err instanceof CampusDocsApiError && err.code === 'GEMINI_RATE_LIMITED') {
           const waitSec = Number(err.details?.retry_after_seconds ?? 12);
           pendingRetryRef.current = { question: cleaned, mode: inputMode };
@@ -664,12 +781,17 @@ export default function App() {
           addToast(message, 'error');
         }
       } finally {
-        setIsSubmitting(false);
+        setMessages(prev => prev.filter(m => m.id !== key && m.id !== key + '-user'));
+        if (streamRequest.current === request) {
+          streamRequest.current = null;
+          setIsSubmitting(false);
+        }
       }
     },
     [
       activeWorkspace,
       activeConversationId,
+      conversations,
       addToast,
       audioPlayer,
       autoSpeakVoice,
@@ -713,6 +835,19 @@ export default function App() {
     },
   });
 
+  useEffect(() => {
+    if (!user) return;
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
+          && !(event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable=true]'))) {
+        event.preventDefault();
+        setOverlay(value => value === 'search' ? null : 'search');
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [user]);
+
   // Citation click-to-jump
   const handleCitationJump = (citation: Citation) => {
     setActiveDocumentId(citation.document_id);
@@ -744,6 +879,9 @@ export default function App() {
       enabled ? 'warning' : 'info'
     );
   };
+
+  const publishedSlug = /^\/public\/p\/([A-Za-z0-9_-]+)\/?$/.exec(window.location.pathname)?.[1];
+  if (publishedSlug) return <Suspense fallback={loadingView}><PublicPage slug={publishedSlug} /></Suspense>;
 
   if (authChecking) {
     return (
@@ -788,9 +926,12 @@ export default function App() {
         activeWorkspace={activeWorkspace}
         spaces={spaces}
         onOpenWorkspace={id => void handleOpenWorkspaceFromHome(id).catch(reportError)}
-        onSearch={() => addToast('Workspace search is coming soon. You can search uploads in Files.', 'info')}
-        onNotifications={() => addToast('Notifications are coming soon.', 'info')}
-        onCalendar={() => addToast('Calendar is coming soon. Set a due date in the page menu.', 'info')}
+        onSearch={() => setOverlay('search')}
+        onNotifications={() => setOverlay('notifications')}
+        onCalendar={() => changeView('calendar')}
+        onChannels={() => changeView('channels')}
+        onStudy={() => { setStudyTarget({tab:'home'}); changeView('study'); }}
+        onShare={() => setOverlay('share')}
         activeView={activeView}
         onChangeView={view => changeView(view)}
         activeSourceCount={activeSourceCount}
@@ -805,10 +946,18 @@ export default function App() {
       />
 
       {/* Primary View: Dashboard Home, Obsidian 3-Island Workspace, Legacy Split Workspace, OR Documents Manager */}
-      {activeView === 'home' ? (
+      <Suspense fallback={loadingView}>
+      {activeView === 'calendar' ? (
+        <CalendarPage workspaces={workspaces} onOpenWorkspace={id => void handleOpenWorkspaceFromHome(id).catch(reportError)} />
+      ) : activeView === 'canvas' ? (
+        <CanvasPage key={activeWorkspace.id} workspace={activeWorkspace} />
+      ) : activeView === 'channels' ? (
+        <ChannelsPage user={user} />
+      ) : activeView === 'home' ? (
         <WorkspacesHomePage
           spaces={spaces}
           activeSpaceId={activeWorkspace.space_id ?? null}
+          onOpenCalendar={() => changeView('calendar')}
           onQuickCreate={handleQuickCreate}
           onUpdatePage={actions.onUpdatePage}
           user={user}
@@ -850,8 +999,18 @@ export default function App() {
             }
           }}
         />
-      ) : activeView === 'notebook' ? (
+      ) : activeView === 'notebook' || activeView === 'study' ? (
         <NotebookStudioSection
+          messageTarget={messageTarget}
+          onMessageLocated={() => setMessageTarget(undefined)}
+          closeStudy={activeView === 'study' ? closeStudy : undefined}
+          renderStudy={activeView === 'study' ? chat => (
+            <StudyToolsDrawer key={[activeWorkspace.id, studyTarget.tab, studyTarget.id, studyTarget.cardId].join(':')}
+              initialTab={studyTarget.tab} initialItemId={studyTarget.id} initialCardId={studyTarget.cardId}
+              chat={chat} onNavigate={hit => void openSearchResult(hit).catch(reportError)}
+              workspaceId={activeWorkspace.id} open onClose={closeStudy} onNotify={addToast} />
+          ) : undefined}
+          chatControls={chatControls}
           onRefresh={refreshSources}
           onDeleteSource={handleDeleteDocument}
           notesByWorkspace={notesByWorkspace}
@@ -934,6 +1093,8 @@ export default function App() {
         />
       ) : activeView === 'workspace' ? (
         <WorkspacePage
+          onOpenStudy={() => { setStudyTarget({ tab: 'home' }); changeView('study'); }}
+          chatControls={chatControls}
           onRefresh={refreshSources}
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}
@@ -1013,8 +1174,21 @@ export default function App() {
         />
       )}
 
+      </Suspense>
+      <Suspense fallback={null}>
+      {overlay === 'search' && <SearchPalette onDismiss={() => setOverlay(null)}
+        onOpenResult={hit => void openSearchResult(hit).catch(reportError)} />}
+      {overlay === 'notifications' && <NotificationsPanel onDismiss={() => setOverlay(null)} onNavigate={path => {
+        setOverlay(null);
+        const route = readLocation(new URL(path, location.origin));
+        if (route.id) void handleOpenWorkspaceFromHome(route.id).catch(reportError);
+        else changeView(route.view);
+      }} />}
+      {overlay === 'share' && <ShareDialog workspace={activeWorkspace} onDismiss={() => setOverlay(null)} />}
+      </Suspense>
       {/* Explainer Video Studio Drawer */}
-      <StudioDrawer
+      <Suspense fallback={null}>
+      {studioOpen && <StudioDrawer
         isOpen={studioOpen}
         onClose={() => setStudioOpen(false)}
         workspace={activeWorkspace}
@@ -1028,7 +1202,8 @@ export default function App() {
         onStopNarration={audioPlayer.stop}
         activeAudioId={audioPlayer.activeId}
         isAudioPlaying={audioPlayer.isPlaying}
-      />
+      />}
+      </Suspense>
 
       {sourceTarget === activeWorkspace.id && (
         <AddSourceDialog workspace={activeWorkspace}

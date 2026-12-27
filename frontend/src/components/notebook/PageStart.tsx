@@ -15,9 +15,9 @@ export function PageStart({ page, hasSources, onUpload, onEdit }: Props) {
   if (!link && (hasSources || !page.page_type || page.page_type === 'document')) return null;
   const info = {
     notes: page.description || 'Start with a description or add your first source.',
-    flashcards: 'Add study material for this deck. Card creation is coming later.',
-    quiz: 'Add study material for this quiz. Question generation is coming later.',
-    canvas: 'Canvas tools are coming in P2. You can collect sources here now.',
+    flashcards: 'Open Flashcards in the study library to write cards or generate a deck.',
+    quiz: 'Add sources, then open Quiz in the study library to generate questions.',
+    canvas: 'Open this page from Home to return to the canvas.',
   };
   const message = info[page.page_type as keyof typeof info];
   if (!message && !link) return null;

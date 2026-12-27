@@ -9,7 +9,7 @@
 }
 
 .ui-page { flex: 1; min-width: 0; height: 100%; overflow: auto; padding: var(--space-page); background: var(--bg-obsidian-canvas); color: var(--text-primary); }
-.ui-page > * { max-width: var(--content-width); margin-inline: auto; }
+.ui-page > * { width: 100%; min-width: 0; max-width: var(--content-width); margin-inline: auto; }
 .ui-page h1 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; }
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-block: 1rem; }
 .ui-card { background: var(--bg-island); border: 1px solid var(--border-subtle); border-radius: var(--radius-panel); padding: 1.25rem; }

@@ -3,6 +3,7 @@ import {
   BookOpenText, CalendarDays, CircleHelp, Clock, Ellipsis, FileText, Film, Layers, Presentation, Shapes,
   Star, type LucideIcon,
 } from 'lucide-react';
+import type { DueItem, CalendarItems } from '../../api/expansionTypes';
 import { apiClient } from '../../api/client';
 import { CampusDocsApiError, type HomeSummary, type NewPage, type PageType, type Space, type Workspace } from '../../types/api';
 import { ErrorBanner } from '../common/ErrorBanner';
@@ -11,6 +12,7 @@ import { QuickStartCards } from './QuickStartCards';
 import { greeting, visitedAt } from './quickPages';
 
 interface Props {
+  onOpenCalendar?: () => void;
   name: string;
   spaces: Space[];
   workspaces: Workspace[];
@@ -129,12 +131,22 @@ export function HomeOverview(props: Props) {
     return () => { current = false; };
   }, [workspaces, spaces, refresh]);
 
+  const [dueItems, setDueItems] = useState<DueItem[]>([]);
+  const [calendar, setCalendar] = useState<CalendarItems>();
+  const [calendarError, setCalendarError] = useState('');
+  useEffect(() => {
+    let current = true;
+    void Promise.all([apiClient.getDueSoon(), apiClient.getCalendarItems()]).then(([due, items]) => {
+      if (current) { setDueItems(due.items); setCalendar(items); setCalendarError(''); }
+    }).catch(cause => { if (current) setCalendarError(cause instanceof Error ? cause.message : 'Could not load your calendar.'); });
+    return () => { current = false; };
+  }, [refresh, workspaces]);
   const today = new Date(now);
   const counts = summary?.counts;
-  const due = workspaces
-    .filter(page => page.due_at && Date.parse(page.due_at) <= now + 14 * 86_400_000)
-    .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))
-    .slice(0, 4);
+  const due = dueItems.slice(0, 4);
+  const upcoming = calendar?.events.filter(event => Date.parse(event.ends_at) >= now)
+    .sort((a,b) => Date.parse(a.starts_at)-Date.parse(b.starts_at)).slice(0, 3) ?? [];
+
 
   return (
     <div className="space-y-7 @container">
@@ -159,13 +171,13 @@ export function HomeOverview(props: Props) {
             <h2 className="flex items-center gap-2 text-sm font-semibold"><Clock size={16} aria-hidden="true" />Due soon</h2>
             {due.length ? <ul className="mt-2">
               {due.map(page => (
-                <li key={page.id}>
+                <li key={page.kind+page.id}>
                   <button type="button" className="flex w-full gap-2 justify-between items-center rounded-lg p-2 text-sm hover:bg-[var(--bg-tile)]"
-                    onClick={() => props.onOpenWorkspace(page.id)}>
-                    <span className="truncate">{page.name}</span>
-                    <time dateTime={page.due_at!} className="shrink-0 text-xs text-[var(--text-secondary)]">
-                      {Date.parse(page.due_at!) < now ? 'Overdue · ' : ''}
-                      {new Date(page.due_at!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    onClick={() => props.onOpenWorkspace(page.workspace_id)}>
+                    <span className="truncate">{page.title}</span>
+                    <time dateTime={page.due_at} className="shrink-0 text-xs text-[var(--text-secondary)]">
+                      {Date.parse(page.due_at) < now ? 'Overdue · ' : ''}
+                      {new Date(page.due_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                     </time>
                   </button>
                 </li>
@@ -175,7 +187,16 @@ export function HomeOverview(props: Props) {
           <section className={panel} aria-label="Calendar">
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} aria-hidden="true" />Calendar</h2>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">{today.toLocaleDateString(undefined, { dateStyle: 'full' })}</p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">Calendar events are coming soon.</p>
+            <div className="mt-3 flex gap-1" aria-label="This week">{Array.from({length:7},(_,index)=>{
+              const date=new Date(now); date.setDate(date.getDate()+index);
+              return <span key={index} className={'flex-1 rounded-lg py-2 text-center text-xs '+(index===0?'bg-[var(--accent-soft)] text-[var(--accent-sky)]':'text-[var(--text-muted)]')}>
+                <span className="block">{date.toLocaleDateString(undefined,{weekday:'narrow'})}</span><strong className="mt-1 block tabular-nums">{date.getDate()}</strong>
+              </span>;
+            })}</div>
+            {upcoming.map(event=><button key={event.id} type="button" onClick={props.onOpenCalendar} className="block w-full py-2 text-left text-sm hover:underline"><span className="block truncate">{event.title}</span><time className="text-xs text-[var(--text-muted)]" dateTime={event.starts_at}>{new Date(event.starts_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></button>)}
+            {calendar&&!upcoming.length&&<p className="mt-3 text-xs text-[var(--text-secondary)]">No upcoming events.</p>}
+            {props.onOpenCalendar&&<button type="button" onClick={props.onOpenCalendar} className="mt-3 text-xs font-medium text-[var(--accent-sky)] underline">Open calendar</button>}
+            {calendarError&&<p role="alert" className="mt-3 text-xs">{calendarError} <button type="button" className="underline" onClick={()=>setRefresh(value=>value+1)}>Retry</button></p>}
           </section>
         </div>
       </div>

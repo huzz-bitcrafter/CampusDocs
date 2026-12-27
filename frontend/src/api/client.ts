@@ -1,3 +1,5 @@
+import { createExpansionMock } from './expansionMock';
+import { createExpansionClient } from './expansion';
 import {
   CampusDocsApiError,
   type AppErrorPayload,
@@ -141,7 +143,7 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -169,6 +171,8 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     return undefined as T;
   }
 
+  const contentType = res.headers?.get?.('content-type');
+  if (res.ok && contentType && !contentType.includes('json')) return await res.text() as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && path !== '/auth/login' && path !== '/auth/register') {
@@ -191,7 +195,10 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   return data as T;
 }
 
+const noteRequest = USE_MOCK_API ? createExpansionMock(() => mockAdapter.me()) : requestJson;
+
 export const apiClient = {
+  ...createExpansionClient(requestJson, USE_MOCK_API, () => mockAdapter.me()),
   isMockMode: USE_MOCK_API,
   baseUrl: API_BASE_URL,
 
@@ -585,18 +592,7 @@ export const apiClient = {
     conversationId: string,
     patch: ConversationUpdate
   ): Promise<Conversation> {
-    if (USE_MOCK_API) {
-      return {
-        id: conversationId,
-        workspace_id: workspaceId,
-        title: patch.title ?? 'Conversation',
-        chat_mode: patch.chat_mode ?? 'hybrid',
-        model_name: patch.model_name ?? null,
-        chat_settings_json: patch.chat_settings_json,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-    }
+    if (USE_MOCK_API) return mockAdapter.updateConversation(workspaceId, conversationId, patch);
     return requestJson<Conversation>(
       `/workspaces/${workspaceId}/conversations/${conversationId}`,
       {
@@ -728,72 +724,45 @@ export const apiClient = {
 
   // Persistent Notes & Summaries (C-06)
   async listNotes(workspaceId: string, kind?: string): Promise<StudyNote[]> {
-    if (USE_MOCK_API) return [];
     const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
-    return requestJson<StudyNote[]>(`/workspaces/${workspaceId}/notes${qs}`);
+    return noteRequest<StudyNote[]>(`/workspaces/${workspaceId}/notes${qs}`);
   },
 
   async createNote(workspaceId: string, payload: StudyNoteCreate): Promise<StudyNote> {
-    if (USE_MOCK_API) {
-      const now = new Date().toISOString();
-      return {
-        id: `note-${Date.now()}`,
-        workspace_id: workspaceId,
-        note_kind: payload.note_kind ?? 'note',
-        title: payload.title,
-        blocks_json: payload.blocks_json ?? [],
-        markdown_mirror: payload.markdown ?? '',
-        citations_json: payload.citations_json ?? [],
-        generation_config_json: {},
-        version_group_id: null,
-        version_number: 1,
-        status: 'ready',
-        error_message: null,
-        indexed_document_id: null,
-        created_at: now,
-        updated_at: now,
-      };
-    }
-    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes`, {
+    return noteRequest<StudyNote>(`/workspaces/${workspaceId}/notes`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
   async getNote(workspaceId: string, noteId: string): Promise<StudyNote> {
-    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`);
+    return noteRequest<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`);
   },
 
   async updateNote(workspaceId: string, noteId: string, patch: StudyNoteUpdate): Promise<StudyNote> {
-    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`, {
+    return noteRequest<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
   },
 
   async deleteNote(workspaceId: string, noteId: string): Promise<void> {
-    if (USE_MOCK_API) return;
-    return requestJson<void>(`/workspaces/${workspaceId}/notes/${noteId}`, { method: 'DELETE' });
+    return noteRequest<void>(`/workspaces/${workspaceId}/notes/${noteId}`, { method: 'DELETE' });
   },
 
   async setNoteIndexed(workspaceId: string, noteId: string, enabled: boolean): Promise<StudyNote> {
-    return requestJson<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}/index-as-source`, {
+    return noteRequest<StudyNote>(`/workspaces/${workspaceId}/notes/${noteId}/index-as-source`, {
       method: 'POST',
       body: JSON.stringify({ enabled }),
     });
   },
 
   async exportNoteMarkdown(workspaceId: string, noteId: string): Promise<string> {
-    const token = getAuthToken();
-    const res = await fetch(`${API_BASE_URL}/workspaces/${workspaceId}/notes/${noteId}/export/markdown`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) throw new Error('Could not export note.');
-    return res.text();
+    return noteRequest<string>(`/workspaces/${workspaceId}/notes/${noteId}/export/markdown`);
   },
 
   async generateSummary(workspaceId: string, payload: SummaryGenerateRequest): Promise<StudyNote> {
-    return requestJson<StudyNote>(`/workspaces/${workspaceId}/summaries/generate`, {
+    return noteRequest<StudyNote>(`/workspaces/${workspaceId}/summaries/generate`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

@@ -146,7 +146,7 @@ export function ChatPanel({
       {/* Scrollable Message Thread */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-5 space-y-5">
         {/* Zero Active Sources Guard Banner */}
-        {activeSourceCount === 0 && (
+        {activeSourceCount === 0 && (chatMode ?? 'sources') === 'sources' && (
           <ErrorBanner
             tone="warning"
             code="NO_ACTIVE_SOURCES"
