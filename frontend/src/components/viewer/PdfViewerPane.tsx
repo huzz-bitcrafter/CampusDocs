@@ -1,3 +1,4 @@
+import { scrollBehavior } from '../../utils/motion';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BookmarkCheck, ExternalLink, Search, X } from 'lucide-react';
 import { sourceFormat } from '../../utils/ragLogic';
@@ -125,7 +126,7 @@ function PageViewer({
   useEffect(() => {
     if (!citedId) return;
     const el = window.document.getElementById(`pdf-para-${citedId}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   }, [citedId, highlightedCitation]);
 
   useEffect(() => {

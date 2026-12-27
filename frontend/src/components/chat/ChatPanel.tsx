@@ -1,3 +1,4 @@
+import { scrollBehavior } from '../../utils/motion';
 import { citationLocation } from '../../utils/ragLogic';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -115,7 +116,7 @@ export function ChatPanel({
   const isPreparing = (id: string) => audioPlayer.job?.id === trackId(id) && !audioPlayer.job.error;
 
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
   }, [messages.length, isSubmitting]);
 
   const handleCopy = async (msg: Message) => {

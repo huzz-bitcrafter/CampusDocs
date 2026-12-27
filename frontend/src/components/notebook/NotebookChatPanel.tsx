@@ -1,3 +1,4 @@
+import { scrollBehavior } from '../../utils/motion';
 import { chatGuidance, chatPrompts, ChatOptions, type ChatOptionsProps } from '../chat/ChatOptions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -185,7 +186,7 @@ export function NotebookChatPanel({
 
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current || isSubmitting) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+      bottomRef.current?.scrollIntoView({ behavior: scrollBehavior() });
     }
     prevMsgCountRef.current = messages.length;
   }, [messages.length, isSubmitting]);

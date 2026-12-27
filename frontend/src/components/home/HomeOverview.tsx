@@ -8,6 +8,7 @@ import { apiClient } from '../../api/client';
 import { CampusDocsApiError, type HomeSummary, type NewPage, type PageType, type Space, type Workspace } from '../../types/api';
 import { ErrorBanner } from '../common/ErrorBanner';
 import { NavigationDialog, navigateMenu } from '../layout/NavigationDialog';
+import { ReadingStack } from './ReadingStack';
 import { QuickStartCards } from './QuickStartCards';
 import { greeting, visitedAt } from './quickPages';
 
@@ -150,11 +151,14 @@ export function HomeOverview(props: Props) {
 
   return (
     <div className="space-y-7 @container">
-      <div>
+      <div className="reading-header flex items-center justify-between gap-4 min-h-16">
+        <div className="min-w-0">
         <h1 className="text-[26px] sm:text-[32px] font-semibold leading-tight tracking-[-0.035em] break-words">{greeting(name, today.getHours())}</h1>
         {counts && <p className="text-xs mt-2 text-[var(--text-muted)]">
           {count(counts.pages, 'page')} · {count(counts.spaces, 'space')} · {count(counts.files, 'file')}
         </p>}
+        </div>
+        <ReadingStack />
       </div>
       <QuickStartCards {...props} />
       <div className="grid items-start gap-4 @[720px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">

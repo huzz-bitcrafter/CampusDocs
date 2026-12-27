@@ -47,3 +47,9 @@ The deep improvement pass uses static primitives from `frontend/src/styles/ui-pr
 - [x] **Phase 3 — Static UI Components:** `StudyToolsDrawer` wired to C-06–C-10 live APIs with static tokens (zero premature motion wrappers).
 - [x] **Phase 4 — Icons & UX Polish:** Accessible `role="tablist"`, `aria-selected`, `focus-visible` outlines, consistent Lucide icons & crisp micro-copy.
 - [x] **Phase 5 (Last) — Deferred Animation & Motion:** Tasteful 160ms `transform`/`opacity` `.panel-enter` motion guarded by `prefers-reduced-motion`.
+
+## 4. Deep UI pass
+
+- Use the shared static controls and the eight Study library tabs. Preserve the active workspace, chat mode and source selection across panels.
+- Home uses an original decorative reading stack. Canvas uses a low-contrast dot grid. The illustration is hidden in narrow containers, ignores clicks and tracks fine pointers only with motion enabled.
+- Keep interaction transitions under 200 ms. Animate only transforms and opacity. Keep focus immediate. Respect reduced motion in both CSS and scripted scrolling. See the checks in [the UI audit](docs/poc/ui-deep-pass.md).

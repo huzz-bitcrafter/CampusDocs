@@ -27,3 +27,9 @@ Verification used Chrome with demo data and a disposable SQLite FastAPI instance
 Added the Simple Icons Gemini mark, distinct navigation and study glyphs, mode-specific chat guidance, clearer empty states, feedback on saved notes, keyboard navigation and visible focus. The mobile prompt row leaves room for conversation history. No new package is needed at runtime.
 
 Type checking, 105 frontend tests and production build passed. Chrome pilot interactions passed at 320, 390, 768, 1440 and 1920 px. Checked all eight tool panels at the three narrower widths and keyboard focus after Escape. Sampled axe WCAG A/AA scans found no violations on Home, Calendar, Channels, Study library, Chat, Notes, Flashcards, light Home/library/notes, light notebook, and desktop and mobile Canvas after corrections. Automated scans cover a subset of accessibility requirements.
+
+## Phase 5
+
+The decorative Home reading stack follows a fine pointer within its header. The SVG passes pointer events through and has reserved dimensions. The static Canvas grid sits below its notes. Drawer, dialog and tab entrances use opacity and transform for 140–160 ms. Buttons respond in 120 ms. Reduced motion disables CSS animation and transitions, removes pointer tracking and selects instant chat and citation scrolling.
+
+Chrome observed panelEnter and studyReveal with motion enabled. After toggling reduced motion in the same session, the reading sheet had no transform and the tested drawer and tab change started zero animations. The illustration did not intercept hit tests. No layout shift entries were recorded during pointer movement. Home interactions passed from 320 to 1920 px. TypeScript, 106 frontend tests and production build passed. The largest entry was 449.23 kB before gzip.
