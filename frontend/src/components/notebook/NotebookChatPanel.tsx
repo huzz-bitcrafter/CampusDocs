@@ -1,3 +1,4 @@
+import { ChatOptions, type ChatOptionsProps } from '../chat/ChatOptions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -39,7 +40,7 @@ interface NotebookChatPanelProps {
   onClearConversation: () => void;
   onCitationJump: (citation: Citation) => void;
   onRateMessage: (messageId: string, rating: 'up' | 'down') => void;
-  onSaveToNote: (title: string, content: string, citations: Citation[]) => void;
+  onSaveToNote: (title: string, content: string, citations: Citation[]) => Promise<boolean> | void;
   onTriggerStudioAudio: () => void;
   onOpenCustomize: () => void;
   onSelectAllSources: () => void;
@@ -51,6 +52,7 @@ interface NotebookChatPanelProps {
   audioPlayer: OverviewPlayer;
   rateLimitBanner: { message: string; countdown: number } | null;
   onDismissRateLimit: () => void;
+  chatControls?: ChatOptionsProps;
   onCopySuccess: (msg: string) => void;
 }
 
@@ -157,6 +159,7 @@ export function NotebookChatPanel({
   rateLimitBanner,
   onDismissRateLimit,
   onCopySuccess,
+  chatControls,
 }: NotebookChatPanelProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef(messages.length);
@@ -202,14 +205,14 @@ export function NotebookChatPanel({
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!composerValue.trim() || isSubmitting || activeSourceCount === 0) return;
+    if (!composerValue.trim() || isSubmitting || (activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')) return;
     onSubmitQuery();
   };
 
   const isListening = voiceState === 'listening';
   const isSpeaking = voiceState === 'speaking';
   const isUnsupported = voiceState === 'unsupported';
-  const canSend = Boolean(composerValue.trim()) && !isSubmitting && activeSourceCount > 0;
+  const canSend = Boolean(composerValue.trim()) && !isSubmitting && (activeSourceCount > 0 || (chatControls?.chatMode ?? 'sources') !== 'sources');
 
   return (
     <section
@@ -234,9 +237,9 @@ export function NotebookChatPanel({
       </div>
 
       {/* Guardrail Banners */}
-      {(activeSourceCount === 0 || rateLimitBanner) && (
+      {((activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources') || rateLimitBanner) && (
         <div className="px-5 pt-3 space-y-2 shrink-0">
-          {activeSourceCount === 0 && (
+          {(activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources') && (
             <ErrorBanner
               tone="warning"
               code="NO_ACTIVE_SOURCES"
@@ -275,14 +278,15 @@ export function NotebookChatPanel({
             <div className="mt-3.5 flex items-center gap-1 text-[var(--text-muted)]">
               <button
                 type="button"
-                onClick={() => {
-                  onSaveToNote(
+                onClick={async () => {
+                  const saved = await onSaveToNote(
                     `${workspace.name} — Overview`,
                     workspace.use_custom_summary && workspace.custom_summary
                       ? workspace.custom_summary
                       : editorial.plainSummary,
                     []
                   );
+                  if (saved === false) return;
                   setOverviewSaved(true);
                   window.setTimeout(() => setOverviewSaved(false), 2000);
                 }}
@@ -335,7 +339,7 @@ export function NotebookChatPanel({
               {messages.map((msg) => {
                 if (msg.role === 'user') {
                   return (
-                    <div key={msg.id} className="flex justify-end">
+                    <div key={msg.id} id={'message-' + msg.id} tabIndex={-1} className="flex justify-end">
                       <div className="max-w-[82%] bg-[var(--bg-tile)] border border-[var(--border-hairline)] dark:border-transparent text-[var(--text-primary)] px-4 py-2.5 rounded-2xl text-[14px] leading-relaxed">
                         {msg.input_mode === 'voice' && (
                           <span className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-sky)] mb-1 font-medium">
@@ -351,7 +355,7 @@ export function NotebookChatPanel({
                 if (msg.insufficient_evidence) {
                   return (
                     <div
-                      key={msg.id}
+                      key={msg.id} id={'message-' + msg.id} tabIndex={-1}
                       className="rounded-2xl bg-amber-50 border border-amber-200 dark:bg-[#25221B] dark:border-[#FDD663]/25 p-4 space-y-1.5"
                     >
                       <div className="flex items-center gap-2">
@@ -374,7 +378,7 @@ export function NotebookChatPanel({
                 const isAudioLoading = isPreparing(msg.id);
 
                 return (
-                  <div key={msg.id} className="space-y-2.5">
+                  <div key={msg.id} id={'message-' + msg.id} tabIndex={-1} className="space-y-2.5">
                     {/* Unboxed Editorial Assistant Prose directly on island surface */}
                     <div className="text-[14.5px] leading-[24px] text-[var(--text-primary)] space-y-3">
                       {paragraphs.map((para, pIdx) => {
@@ -514,7 +518,7 @@ export function NotebookChatPanel({
               <button
                 key={prompt}
                 type="button"
-                disabled={isSubmitting || activeSourceCount === 0}
+                disabled={isSubmitting || (activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')}
                 onClick={() => onSubmitQuery(prompt)}
                 className="bg-[var(--bg-tile)] hover:bg-[var(--bg-tile-hover)] border border-[var(--border-hairline)] dark:border-transparent rounded-2xl p-3.5 text-left flex flex-col justify-between min-h-[100px] transition-colors disabled:opacity-45 group"
               >
@@ -554,6 +558,7 @@ export function NotebookChatPanel({
             </div>
           )}
 
+          {chatControls && <ChatOptions {...chatControls} />}
           {/* Floating Pill Composer */}
           <form
             onSubmit={handleFormSubmit}
@@ -573,9 +578,9 @@ export function NotebookChatPanel({
               type="text"
               value={composerValue}
               onChange={(e) => onComposerChange(e.target.value)}
-              disabled={activeSourceCount === 0}
+              disabled={(activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')}
               placeholder={
-                activeSourceCount === 0
+                (activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')
                   ? 'Select at least one source to ask...'
                   : 'Ask a question about your selected sources...'
               }
@@ -590,7 +595,7 @@ export function NotebookChatPanel({
             <button
               type="button"
               onClick={onToggleVoice}
-              disabled={isUnsupported || activeSourceCount === 0}
+              disabled={isUnsupported || (activeSourceCount === 0 && (chatControls?.chatMode ?? 'sources') === 'sources')}
               aria-label={
                 isListening
                   ? 'Stop voice input'

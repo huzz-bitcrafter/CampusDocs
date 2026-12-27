@@ -30,7 +30,7 @@ describe('Home and creation', () => {
     }
     expect(html).toContain('Recently visited');
     expect(html).toContain('Most popular');
-    expect(html).toContain('Coming in P2');
+    expect(html).toContain('Map ideas on a canvas');
   });
 
   it('creates typed pages in the chosen space and names repeated pages distinctly', () => {

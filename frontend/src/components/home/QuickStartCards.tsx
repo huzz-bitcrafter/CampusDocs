@@ -18,7 +18,7 @@ const cards: { id: QuickStart; title: string; hint: string; icon: LucideIcon; ba
   { id: 'link', title: 'Paste a link', hint: 'Save a video or website', icon: Link },
   { id: 'flashcards', title: 'Flashcards', hint: 'Start a deck page', icon: Layers },
   { id: 'quiz', title: 'Quiz', hint: 'Start a quiz page', icon: CircleHelp },
-  { id: 'canvas', title: 'Canvas', hint: 'Reserve a canvas page', icon: Shapes, badge: 'Coming in P2' },
+  { id: 'canvas', title: 'Canvas', hint: 'Map ideas on a canvas', icon: Shapes },
 ];
 
 export function QuickStartCards({ spaces, workspaces, activeSpaceId, onQuickCreate }: Props) {

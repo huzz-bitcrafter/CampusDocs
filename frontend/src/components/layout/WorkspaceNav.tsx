@@ -24,6 +24,9 @@ interface WorkspaceNavProps extends WorkspaceActionsProps {
   user: User;
   onLogout: () => void;
   onSearch: () => void;
+  onChannels?: () => void;
+  onStudy?: () => void;
+  onShare?: () => void;
   onNotifications: () => void;
   onCalendar: () => void;
   workspaces: Workspace[];
@@ -153,6 +156,9 @@ function Sidebar(props: WorkspaceNavProps) {
         {link(Search, 'Search', props.onSearch)}
         {link(Bell, 'Notifications', props.onNotifications)}
         {link(CalendarDays, 'Calendar', props.onCalendar)}
+        {props.onChannels && link(Menu, 'Channels', props.onChannels, 'channels')}
+        {props.onStudy && link(FileText, 'Study library', props.onStudy, 'study')}
+        {props.onShare && link(FolderOpen, 'Share page', props.onShare)}
         {link(FolderOpen, 'Files', () => onChangeView('files'), 'files')}
 
         {!compact && <WorkspacePageTree tree={tree}

@@ -1,3 +1,6 @@
+import type { ChatOptionsProps } from '../../components/chat/ChatOptions';
+import { apiClient } from '../../api/client';
+import { savedStudyNote } from '../../utils/studyNote';
 import { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock, ChevronDown, Columns2, Copy, Download, Ellipsis, FolderInput, Lock,
@@ -70,9 +73,14 @@ interface NotebookStudioSectionProps {
   onOpenDocumentsView: () => void;
   onRefresh: () => Promise<void>;
   onDeleteSource: (doc: DocumentItem) => Promise<void>;
+  chatControls?: ChatOptionsProps;
   onOpenUpload: () => void;
   onOpenExplainerStudio: (prefillTopic?: string) => void;
   onOpenSettings: () => void;
+  messageTarget?: string;
+  onMessageLocated?: () => void;
+  renderStudy?: (chat: React.ReactNode) => React.ReactNode;
+  closeStudy?: () => void;
   initialSplitPdfOpen?: boolean;
   isSubmitting: boolean;
   voiceState: VoiceState;
@@ -278,9 +286,10 @@ export function NotebookStudioSection({
   onRefresh,
   onDeleteSource,
   onOpenUpload,
+  chatControls,
   onOpenExplainerStudio,
   onOpenSettings,
-  initialSplitPdfOpen = false,
+  messageTarget, onMessageLocated, renderStudy, closeStudy, initialSplitPdfOpen = false,
   isSubmitting,
   voiceState,
   interimTranscript,
@@ -327,6 +336,18 @@ export function NotebookStudioSection({
     else update({ splitPdfOpen: true, focus: 'split' });
   };
 
+  useEffect(() => {
+    if (!messageTarget) return;
+    if (compact && mobileTab !== 'chat') { update({mobileTab:'chat'}); return; }
+    if (!compact && focus === 'pdf') { update({focus:'split'}); return; }
+    const target = document.getElementById('message-' + messageTarget);
+    if (target) {
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'center', behavior:'instant'});
+      onMessageLocated?.();
+    }
+  }, [messageTarget, messages, compact, mobileTab, focus, update, onMessageLocated]);
+
   const handleToggleSplitPdf = () => {
     if (splitPdfOpen && focus === 'split') update({ splitPdfOpen: false });
     else activateSplitPdf();
@@ -342,74 +363,44 @@ export function NotebookStudioSection({
     activateSplitPdf();
   };
 
-  const handleSaveToNote = (title: string, content: string, citations: Citation[]) => {
-    const newNote: SavedStudyNote = {
-      id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      workspace_id: activeWorkspace.id,
-      kind: 'note',
-      title: title || `${activeWorkspace.subject_code} Study Note`,
-      content,
-      citations,
-      created_at: new Date().toISOString(),
-    };
-    setNotesByWorkspace((prev) => ({
-      ...prev,
-      [activeWorkspace.id]: [newNote, ...(prev[activeWorkspace.id] ?? [])],
-    }));
-    onNotify('Saved note to Studio', 'success');
+  const reloadNotes = async () => {
+    const rows = await apiClient.listNotes(activeWorkspace.id);
+    setNotesByWorkspace(prev => ({ ...prev, [activeWorkspace.id]: rows.map(savedStudyNote) }));
   };
 
-  const handleAddQuickNote = (kind: SavedStudyNote['kind']) => {
-    const templates: Record<SavedStudyNote['kind'], { title: string; content: string }> = {
-      note: {
-        title: `${activeWorkspace.subject_code} Revision Note`,
-        content: `Key concepts captured from ${activeSourceCount} active sources in ${activeWorkspace.name}. Review citations before exam viva.`,
-      },
-      study_guide: {
-        title: `${activeWorkspace.subject_code} Exam Study Guide`,
-        content:
-          activeWorkspace.subject_code === 'CS302'
-            ? '1. TCP Tahoe vs Reno congestion window resets (Unit3_TCP.pdf p.7)\n2. AIMD additive increase (+1 MSS/RTT) & multiplicative decrease (cwnd/2)\n3. Dijkstra Link-State shortest-path tree relaxation (Unit4_Routing.pdf p.4)'
-            : activeWorkspace.subject_code === 'CS304'
-              ? '1. 3NF vs BCNF decomposition criteria (DBMS_Normalization.pdf p.4)\n2. ACID atomicity & write-ahead logging recovery\n3. Strict 2PL lock retention until commit'
-              : `Structured revision outline compiled from ${activeSourceCount} active sources in ${activeWorkspace.name}.`,
-      },
-      briefing_doc: {
-        title: `${activeWorkspace.name} — Briefing Doc`,
-        content: `Executive overview synthesizing core theorems, algorithmic tradeoffs, and definitions across your ${activeSourceCount} selected ${activeWorkspace.subject_code} sources.`,
-      },
-      faq: {
-        title: `${activeWorkspace.subject_code} High-Yield Exam FAQ`,
-        content:
-          activeWorkspace.subject_code === 'CS302'
-            ? 'Q: Why does TCP Reno avoid dropping cwnd to 1 MSS on 3 duplicate ACKs?\nA: Duplicate ACKs confirm packets are still leaving the network, so Fast Recovery halves cwnd to ssthresh instead of restarting Slow Start.'
-            : `Frequently asked exam questions grounded strictly in ${activeWorkspace.name} course handouts.`,
-      },
-    };
-
-    const tpl = templates[kind];
-    const newNote: SavedStudyNote = {
-      id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      workspace_id: activeWorkspace.id,
-      kind,
-      title: tpl.title,
-      content: tpl.content,
-      citations: [],
-      created_at: new Date().toISOString(),
-    };
-    setNotesByWorkspace((prev) => ({
-      ...prev,
-      [activeWorkspace.id]: [newNote, ...(prev[activeWorkspace.id] ?? [])],
-    }));
-    onNotify(`Created ${kind.replace('_', ' ')} in Studio`, 'success');
+  const handleSaveToNote = async (title: string, content: string, citations: Citation[]) => {
+    try {
+      const note = await apiClient.createNote(activeWorkspace.id, {
+        title: title || activeWorkspace.subject_code + ' Study Note',
+        markdown: content, citations_json: citations,
+      });
+      setNotesByWorkspace(prev => ({
+        ...prev, [activeWorkspace.id]: [savedStudyNote(note), ...(prev[activeWorkspace.id] ?? [])],
+      }));
+      onNotify('Note saved to this page', 'success');
+      return true;
+    } catch (error) { onNotify(error instanceof Error ? error.message : 'Could not save note.', 'error'); return false; }
   };
 
-  const handleDeleteNote = (noteId: string) => {
-    setNotesByWorkspace((prev) => ({
-      ...prev,
-      [activeWorkspace.id]: (prev[activeWorkspace.id] ?? []).filter((n) => n.id !== noteId),
-    }));
-    onNotify('Note removed from Studio', 'info');
+  const handleAddQuickNote = async (kind: SavedStudyNote['kind']) => {
+    try {
+      if (kind === 'note') {
+        await handleSaveToNote('Untitled note', '', []);
+        return;
+      }
+      await apiClient.generateSummary(activeWorkspace.id, { title: activeWorkspace.name + ' ' + kind.replaceAll('_', ' '),
+        length_preset: 'standard', focus: kind.replaceAll('_', ' ') });
+      await reloadNotes();
+      onNotify('Summary requested. Review it in the study library.', 'info');
+    } catch (error) { onNotify(error instanceof Error ? error.message : 'Could not create note.', 'error'); }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    try {
+      await apiClient.deleteNote(activeWorkspace.id, noteId);
+      await reloadNotes();
+      onNotify('Note deleted', 'info');
+    } catch (error) { onNotify(error instanceof Error ? error.message : 'Could not delete note.', 'error'); }
   };
 
   const nonFeaturedWorkspaces = workspaces.filter((w) => !w.is_featured);
@@ -494,6 +485,7 @@ export function NotebookStudioSection({
   );
   const chat = (
     <NotebookChatPanel
+      chatControls={chatControls}
       workspace={activeWorkspace}
       messages={messages}
       activeSourceCount={activeSourceCount}
@@ -501,14 +493,15 @@ export function NotebookStudioSection({
       onComposerChange={onComposerChange}
       onSubmitQuery={onSubmitQuery}
       onClearConversation={onClearConversation}
-      onCitationJump={handleInlineCitationJump}
+      onCitationJump={citation => { closeStudy?.(); handleInlineCitationJump(citation); }}
       onRateMessage={onRateMessage}
       onSaveToNote={handleSaveToNote}
       onTriggerStudioAudio={() => {
+        closeStudy?.();
         showStudio();
         audioPlayer.toggle(null);
       }}
-      onOpenCustomize={() => onOpenCustomize(false)}
+      onOpenCustomize={() => { closeStudy?.(); onOpenCustomize(false); }}
       onSelectAllSources={() => onBulkToggleSources(true)}
       isSubmitting={isSubmitting}
       voiceState={voiceState}
@@ -530,6 +523,7 @@ export function NotebookStudioSection({
         if (wsMenuOpen) setWsMenuOpen(false);
       }}
     >
+      {renderStudy?.(chat)}
       {/* Top Bar (56px, px-4) */}
       <header className="h-[56px] px-3 sm:px-4 bg-[var(--bg-obsidian-canvas)] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
         {/* Home, editable workspace title and subject code */}
@@ -769,7 +763,7 @@ export function NotebookStudioSection({
             aria-labelledby={`panel-tab-${mobileTab}`}
             className="flex-1 min-h-0 px-2 pb-2 overflow-hidden flex"
           >
-            {({ sources, studio, chat, pdf })[mobileTab]}
+            {({ sources, studio, chat: renderStudy ? null : chat, pdf })[mobileTab]}
           </div>
         </>
       ) : (
@@ -780,7 +774,7 @@ export function NotebookStudioSection({
             layout={layout}
             onResize={(pdfWidthPct) => update({ pdfWidthPct })}
             pdf={pdf}
-            chat={chat}
+            chat={renderStudy ? <div /> : chat}
           />
           {focus === 'split' && studio}
         </div>

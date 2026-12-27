@@ -35,6 +35,7 @@ type SortMode = 'recent' | 'sources' | 'alpha';
 interface WorkspacesHomePageProps {
   spaces: Space[];
   activeSpaceId: string | null;
+  onOpenCalendar?: () => void;
   onQuickCreate: (page: NewPage) => Promise<void>;
   onUpdatePage: (id: string, changes: Partial<Workspace>) => Promise<void>;
   user: User;
@@ -76,6 +77,7 @@ export function WorkspacesHomePage({
   spaces,
   activeSpaceId,
   onQuickCreate,
+  onOpenCalendar,
   onUpdatePage,
   user,
   workspaces,
@@ -510,6 +512,7 @@ export function WorkspacesHomePage({
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-14 space-y-10">
         {activeTab === 'all' && !normalizedQuery && (
           <HomeOverview
+            onOpenCalendar={onOpenCalendar}
             name={user.full_name}
             spaces={spaces}
             activeSpaceId={activeSpaceId}

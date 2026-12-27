@@ -5,7 +5,7 @@ import {
   type AudioOverviewPayload,
   type AuthResponse,
   type Citation,
-  type Conversation,
+  type Conversation, type ConversationUpdate,
   type DocumentErrorCode,
   type DocumentItem,
   type DocumentPageContent,
@@ -779,6 +779,14 @@ export const mockAdapter = {
     conversations = [conv, ...conversations];
     messagesByConv[conv.id] = [];
     return { ...conv };
+  },
+
+  async updateConversation(workspaceId: string, id: string, patch: ConversationUpdate): Promise<Conversation> {
+    writable(workspaceId);
+    const row = conversations.find(c => c.workspace_id === workspaceId && c.id === id);
+    if (!row) throw new Error('Conversation not found.');
+    Object.assign(row, patch, { updated_at: new Date().toISOString() });
+    return { ...row };
   },
 
   async deleteConversation(workspaceId: string, conversationId: string): Promise<void> {

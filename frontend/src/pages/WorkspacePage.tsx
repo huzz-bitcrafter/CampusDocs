@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import type { ChatOptionsProps } from '../components/chat/ChatOptions';
+
 import { Sparkles } from 'lucide-react';
 import { PanelFocusControls, PanelTabs, useWorkspaceLayout, WorkspacePanels } from '../components/layout/WorkspacePanels';
-import { StudyToolsDrawer } from '../components/study/StudyToolsDrawer';
+
 import type {
   Citation,
   Conversation,
@@ -57,10 +58,12 @@ interface WorkspacePageProps {
   onDismissRateLimit: () => void;
   onOpenDocumentsView: () => void;
   onRefresh: () => Promise<void>;
+  chatControls?: ChatOptionsProps;
   onOpenUpload: () => void;
   onToggleStudio: () => void;
   studioOpen: boolean;
   onOpenSettings: () => void;
+  onOpenStudy: () => void;
   onCopySuccess: (msg: string) => void;
 }
 
@@ -103,15 +106,16 @@ export function WorkspacePage({
   onOpenDocumentsView,
   onRefresh,
   onOpenUpload,
+  chatControls,
   onToggleStudio,
   studioOpen,
   onOpenSettings,
-  onCopySuccess,
+  onOpenStudy, onCopySuccess,
 }: WorkspacePageProps) {
   const { ref, layout, update, compact } = useWorkspaceLayout(
     'workspace', activeWorkspace.user_id, activeWorkspace.id
   );
-  const [toolsOpen, setToolsOpen] = useState(false);
+
   const { focus, mobileTab } = layout;
   const showSources = !compact && !layout.sourcesCollapsed && focus === 'split';
   const viewerLabel = sourceFormat(activeDocument);
@@ -182,6 +186,7 @@ export function WorkspacePage({
   );
   const chat = (
     <ChatPanel
+      {...chatControls}
       workspace={activeWorkspace}
       messages={messages}
       activeSourceCount={activeSourceCount}
@@ -251,7 +256,7 @@ export function WorkspacePage({
             <div className="flex items-center justify-end gap-2 px-3 py-1 border-b border-[var(--border-subtle)]">
               <button
                 type="button"
-                onClick={() => setToolsOpen(true)}
+                onClick={onOpenStudy}
                 aria-label="Open study tools"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tile)] text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-primary)]"
               >
@@ -270,12 +275,7 @@ export function WorkspacePage({
           </>
         )}
       </div>
-      <StudyToolsDrawer
-        workspaceId={activeWorkspace.id}
-        open={toolsOpen}
-        onClose={() => setToolsOpen(false)}
-        onNotify={(msg) => onCopySuccess(msg)}
-      />
+
     </div>
   );
 }
