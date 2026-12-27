@@ -16,7 +16,7 @@ def test_auth_register_login_duplicate_wrong_password_and_expired_token(
     test_settings: Settings,
 ) -> None:
     email = f"t2_test_{uuid.uuid4().hex[:8]}@campus.edu"
-    pw = "StudentPass123!"
+    pw = uuid.uuid4().hex
 
     # 1. Register -> 201 + UserOut + JWT
     reg = client.post(

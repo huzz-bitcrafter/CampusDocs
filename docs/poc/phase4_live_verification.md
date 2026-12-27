@@ -31,7 +31,7 @@
 
 ## T2 — Live Auth Flow Verification (`phase4/auth-live`, PR #22)
 
-Verified end-to-end in live Chrome via `chrome-devtools` on `http://localhost:3000/` against `uvicorn` `:8000` (`t2_auth_941723@campus.edu`):
+Verified end-to-end in live Chrome via `chrome-devtools` on `http://localhost:3000/` against `uvicorn` `:8000` (`qa-user@example.invalid`):
 
 | Case | Observed HTTP Trace | `localStorage` (`campusdocs_access_token`) | Observed UI State |
 | :--- | :--- | :--- | :--- |
