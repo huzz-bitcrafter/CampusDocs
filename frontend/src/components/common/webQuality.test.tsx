@@ -117,7 +117,7 @@ describe('Website quality, accessibility & consistency regression tests (TDD)', 
   it('AuthPage provides <main> landmark and email/password autocomplete hints', () => {
     const html = renderToStaticMarkup(<AuthPage onAuthenticated={vi.fn()} />);
     expect(html).toContain('<main');
-    expect(html).toMatch(/autocomplete="email"/i);
+    expect(html).toMatch(/autocomplete="username"/i);
     expect(html).toMatch(/autocomplete="current-password"/i);
   });
 

@@ -10,7 +10,7 @@ import {
   Sun,
   User as UserIcon,
 } from 'lucide-react';
-import { apiClient } from '../api/client';
+import { API_BASE_URL, apiClient } from '../api/client';
 import { BrandLogo } from '../components/common/BrandLogo';
 import type { User } from '../types/api';
 import type { ThemeMode } from '../hooks/useTheme';
@@ -21,19 +21,40 @@ interface AuthPageProps {
   onToggleTheme?: () => void;
 }
 
+// A local sign-in suggestion only. Never supply a password or bypass normal authentication.
+export function teamLoginEmail(origin: string, apiBase: string, mock: boolean, email?: string) {
+  if (!email || mock || origin !== 'http://localhost:3000') return '';
+  try {
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(apiBase, origin).hostname)) return '';
+    return email.trim();
+  } catch {
+    return '';
+  }
+}
+
+function initialLoginEmail() {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return '';
+  return teamLoginEmail(window.location.origin, API_BASE_URL, apiClient.isMockMode, import.meta.env.VITE_TEAM_LOGIN_EMAIL);
+}
+
 export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: AuthPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialLoginEmail);
+  const [registrationEmail, setRegistrationEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
-    if (!email.trim() || !password.trim()) {
+    // Read the form at submit time so a password manager can fill fields without React change events.
+    const fields = new FormData(e.currentTarget);
+    const submittedEmail = String(fields.get('email') ?? '').trim();
+    const submittedPassword = String(fields.get('password') ?? '');
+    if (!submittedEmail || !submittedPassword.trim()) {
       setError('Please enter your university email and password.');
       return;
     }
@@ -41,7 +62,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
       setError('Please enter your full name.');
       return;
     }
-    if (password.length < 6) {
+    if (submittedPassword.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
@@ -50,8 +71,8 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
     try {
       const res =
         mode === 'login'
-          ? await apiClient.login(email, password)
-          : await apiClient.register(email, fullName, password);
+          ? await apiClient.login(submittedEmail, submittedPassword)
+          : await apiClient.register(submittedEmail, fullName, submittedPassword);
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -162,6 +183,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
             <button
               type="button"
               onClick={() => {
+                if (mode !== 'login') setPassword('');
                 setMode('login');
                 setError(null);
               }}
@@ -176,6 +198,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
             <button
               type="button"
               onClick={() => {
+                if (mode !== 'register') setPassword('');
                 setMode('register');
                 setError(null);
               }}
@@ -233,9 +256,10 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
                 <input
                   id="auth-email"
                   type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  name="email"
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  value={mode === 'login' ? email : registrationEmail}
+                  onChange={(e) => (mode === 'login' ? setEmail : setRegistrationEmail)(e.target.value)}
                   placeholder="ananya.sharma@campus.edu"
                   className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
@@ -250,6 +274,7 @@ export function AuthPage({ onAuthenticated, theme = 'dark', onToggleTheme }: Aut
                 <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-password"
+                  name="password"
                   type="password"
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
